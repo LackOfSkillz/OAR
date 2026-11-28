@@ -475,3 +475,36 @@ Fixes:
 - **Shorter lines:** `reset=target` instead of `reset=combat/target`, since you change targets after every kill, and `/cast Shank` without `[nostealth]`.
 - **Subtlety at 25 and 30** drops its own `/startattack`, because a Sinister Strike or Hemorrhage hit starts auto-attack.
 - **The test now checks every level from 1 to 60, every build, PvE and PvP:** the `/castsequence` must be present and nothing may be dropped.
+
+## Warrior, rage (2026-11-28)
+
+Gary asked for the warrior Pull and Fight keys to "deal the best damage all the way through and use rage to the best of its ability".
+
+**Sources read:** [Warcraft Tavern Forever warrior levelling](https://www.warcrafttavern.com/forever/guides/warrior-leveling/) and [Method Forever warrior levelling](https://www.method.gg/wow-forever/wow-forever-warrior-leveling-guide-and-talents). Icy Veins refused automated reading (HTTP 403).
+
+**Rotation from the sources:**
+- Every build: Charge to open; Battle Shout up; Rend if the mob will live a few ticks; Heroic Strike only with leftover rage.
+- Arms adds Overpower whenever it's up, then Mortal Strike.
+- Fury adds Bloodthirst, Whirlwind, then Overpower in Battle Stance.
+- Victory Rush (20) costs no rage and heals.
+- Rend is "extremely rage efficient" (Method).
+
+**Bug found:** Rend sat in `Rend,Heroic Strike x3`. A queued Heroic Strike counts as cast, so mashing the key re-cast Rend every 4 presses, at 10 rage each.
+
+**Fight key now** (tools/fight_plan_fixes.lua section 6, with the same order in ClassFight.lua), in this order:
+1. Target and attack.
+2. Charge (or Battle Stance first).
+3. `[combat] Bloodrage`.
+4. Victory Rush, then Execute.
+5. Mortal Strike, Bloodthirst or Shield Slam.
+6. Whirlwind (fury) or Revenge (protection).
+7. Overpower.
+8. `Rend,Charge`. It parks on Charge, which can't fire in melee, so Rend goes on once per target.
+9. Alt Battle Shout (also on Strike's Alt).
+10. Heroic Strike last.
+
+The gated lines are refused at no cost until their moment. Rend is left out against mobs the creature pack marks as bleed-immune (Loadout). Pull key unchanged: Charge from 8-25 yd, else the ranged weapon, plus Intercept in combat from 30.
+
+**Unverified on Forever:**
+- Whether a refused Charge parks the sequence (the hunter Arcane Shot park suggests it does).
+- Whether a queued Heroic Strike takes its rage at the swing.

@@ -371,17 +371,75 @@ local function gated(cls, key, list)
   end
 end
 
+-- 6. Warrior Fight key (2026-11-28, Gary: "the best damage all the way
+-- through, rage to the best of its ability"; research: Warcraft Tavern and
+-- Method Forever levelling guides, docs/FIGHT_MACRO_RESEARCH_2026-11-18.md
+-- section "Warrior, rage"). Before: Rend sat in "Rend, Heroic Strike x3".
+-- Heroic Strike counts as cast the moment it's queued, so mashing the key
+-- re-cast Rend every 4 presses (10 rage each, a 9-21 s bleed). Now:
+--   * Rend parks: "Rend,Charge". Charge can't be used in melee (or in
+--     combat), so the sequence stops on it: one Rend per target, again on a
+--     new target or after the fight (sequences park on a refused step, C16);
+--   * the free and gated hits first, where a refusal costs nothing: Victory
+--     Rush (free, after a kill), Execute (target under 20%), the big strike
+--     on cooldown, Overpower (after a dodge, 5 rage), Whirlwind for fury,
+--     Revenge for protection;
+--   * Bloodrage in combat on its cooldown (off the global cooldown: free rage);
+--   * Heroic Strike last: only the rage left after everything above. A queued
+--     Heroic Strike takes its rage at the swing, so it never blocks them.
+-- The gated lines name no required spell: the builder leaves a /cast line
+-- out until it's learned. When a macro is full, Alt Battle Shout goes first
+-- (the Strike key has it on Alt too), then Bloodrage, then (fury) Overpower.
+local function warrior(specName, list)
+  for _, b in ipairs(list) do
+    local head, big, mods, rend = {}, {}, {}, false
+    for _, sl in ipairs(b.slots) do
+      local l = sl.line or ""
+      if l:find("Rend", 1, true) then rend = true
+      elseif l == "/cast Heroic Strike" or l == "/cast Whirlwind" then -- re-added in place
+      elseif l:find("^/cast %[mod:") then mods[#mods + 1] = sl
+      elseif l == "/cast Mortal Strike" or l == "/cast Bloodthirst" or l == "/cast Shield Slam" then big[#big + 1] = sl
+      else head[#head + 1] = sl end
+    end
+    local out = {}
+    for _, sl in ipairs(head) do out[#out + 1] = sl end
+    local fury, prot = specName == "fury", specName == "prot"
+    out[#out + 1] = S("/cast [combat] Bloodrage", {}, "cooldown", 6, "in a fight, on its cooldown: free rage (off the global cooldown)")
+    out[#out + 1] = S("/cast Victory Rush", {}, "reactive", 3, "after a kill: free hit and a heal (the game only allows it then)")
+    out[#out + 1] = S("/cast Execute", {}, "reactive", 3, "target under 20%: the game only allows it then")
+    for _, sl in ipairs(big) do sl.keep = 3 out[#out + 1] = sl end
+    if fury then out[#out + 1] = S("/cast Whirlwind", {}, "cooldown", 4, "on cooldown (Berserker Stance)") end
+    if prot then out[#out + 1] = S("/cast Revenge", {}, "reactive", 4, "after you block, dodge or parry (Defensive Stance)") end
+    out[#out + 1] = S("/cast Overpower", {}, "reactive", fury and 6 or 4, "after the target dodges: 5 rage, hard hit (Battle Stance)")
+    if rend then
+      out[#out + 1] = S("/castsequence reset=combat/target Rend,Charge", { "Rend", "Charge" }, "once", 2,
+        "Rend once per target: the sequence then waits on Charge, which can't fire in melee")
+    end
+    for _, sl in ipairs(mods) do if sl.line:find("Battle Shout", 1, true) then sl.keep = 7 end out[#out + 1] = sl end
+    out[#out + 1] = S("/cast Heroic Strike", { "Heroic Strike" }, "filler", 2, "the rage left over goes into the next swing")
+    b.slots = out
+  end
+end
+
 return function(catalog)
   local n = 0
   for cls, c in pairs(catalog) do
     if type(c) == "table" and c.specs then
-      for _, spec in pairs(c.specs) do
+      for specName, spec in pairs(c.specs) do
         for _, mode in pairs(spec) do
           for key, list in pairs(mode.brackets or {}) do
             local r = resolve(list)
             for _, b in ipairs(r) do fixBracket(cls, key, b) end
             if key == "heal" and HEAL[cls] then r = resolve(HEAL[cls]) end
             gated(cls, key, r)
+            if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
+            if cls == "WARRIOR" and key == "react" then
+              for _, b in ipairs(r) do
+                local has = false
+                for _, sl in ipairs(b.slots) do if (sl.line or ""):find("Battle Shout", 1, true) then has = true end end
+                if not has then b.slots[#b.slots + 1] = S("/cast [mod:alt] Battle Shout", {}, "utility", 6, "Alt: Battle Shout (3 minutes)") end
+              end
+            end
             mode.brackets[key] = compress(r)
             n = n + 1
           end

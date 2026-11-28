@@ -223,15 +223,23 @@ function CASTER.WARRIOR(kind, add)
     if known("Execute") then add(2, "/cast Execute", "target under 20% health") end
     if known("Thunder Clap") then add(4, "/cast Thunder Clap", "several mobs on you: on cooldown") end
     if known("Cleave") then add(5, "/cast Cleave", "several mobs: rage dump") end
+    if known("Battle Shout") then add(6, "/cast [mod:alt] Battle Shout", "Alt: Battle Shout (3 minutes)") end
     return
   end
+  -- the same order as the plans (tools/fight_plan_fixes.lua, 6): free and
+  -- gated hits first, Rend once per target, Heroic Strike with what's left
   if known("Charge") then add(2, "/cast [nocombat,stance:1] Charge;[nocombat] Battle Stance", "opens the pull from range; in another stance, Battle Stance first") end
-  if known("Battle Shout") then add(5, "/cast [mod:alt] Battle Shout", "Alt: Battle Shout (3 minutes)") end
+  if known("Bloodrage") then add(6, "/cast [combat] Bloodrage", "in a fight, on its cooldown: free rage") end
+  if known("Victory Rush") then add(3, "/cast Victory Rush", "after a kill: free hit and a heal") end
+  if known("Execute") then add(3, "/cast Execute", "target under 20% health") end
   local big = first("Mortal Strike", "Bloodthirst", "Shield Slam")
   if big then add(3, "/cast " .. big, "whenever it is off cooldown") end
-  if known("Rend") and known("Heroic Strike") then
-    add(2, "/castsequence reset=combat/target Rend,Heroic Strike,Heroic Strike,Heroic Strike", "Rend, then Heroic Strike with spare rage; Rend again on a new target")
-  elseif known("Heroic Strike") then add(2, "/cast Heroic Strike", "spare rage into the next swing") end
+  if known("Overpower") then add(4, "/cast Overpower", "after the target dodges") end
+  if known("Rend") and known("Charge") then
+    add(2, "/castsequence reset=combat/target Rend,Charge", "Rend once per target: the sequence then waits on Charge, which can't fire in melee")
+  end
+  if known("Battle Shout") then add(7, "/cast [mod:alt] Battle Shout", "Alt: Battle Shout (3 minutes)") end
+  if known("Heroic Strike") then add(2, "/cast Heroic Strike", "the rage left over goes into the next swing") end
 end
 
 -- Rogue. Key 1: Cheap Shot from Stealth, then a combo loop: builder, builder,

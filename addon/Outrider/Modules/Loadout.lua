@@ -100,6 +100,7 @@ function M:Profile(npcID, lvl, load)
   P.res = row.res or {}
   P.mech = row.mech
   P.fearImmune = hasBit(row.mech, 2 ^ 4)
+  P.bleedImmune = hasBit(row.mech, 2 ^ 14) -- mechanic 15, bleed: Rend does nothing
   if row.melee and row.melee > 0 then P.melee = M.SCHOOL_ORDER[row.melee + 1] end
   for _, id in ipairs(row.casts or {}) do
     local sp = d.spells and d.spells[id]
@@ -146,6 +147,7 @@ function M.Describe(P)
   end
   if P.fears then parts[#parts + 1] = "fears" end
   if P.fearImmune then parts[#parts + 1] = "can't be feared" end
+  if P.bleedImmune then parts[#parts + 1] = "can't bleed" end
   local dis = {}
   for _, k in ipairs({ "poison", "disease", "curse" }) do if P.dispels[k] then dis[#dis + 1] = k end end
   if #dis > 0 then parts[#parts + 1] = "uses " .. table.concat(dis, ", ") end
@@ -269,6 +271,10 @@ function M:Picks(P)
       end
     end
   end
+  if P.bleedImmune and known("Rend") then
+    out.drops["Rend"] = true
+    out.why[#out.why + 1] = "Rend left out (can't bleed)"
+  end
   if P.fearImmune then
     for _, f in ipairs(M.FEARS) do if known(f) then out.drops[f] = true out.why[#out.why + 1] = f .. " left out (can't be feared)" end end
   end
@@ -349,6 +355,8 @@ function M:Apply(text)
       else out[#out + 1] = to or it end
     end
     if #out == 0 then return false end
+    -- Rend's parking step alone is no line ("Rend,Charge" on a mob that can't bleed)
+    if #out < #items and #out == 1 and out[1] == "Charge" then return false end
     return head .. table.concat(out, ",")
   end
   -- a /cast line that casts only a dropped spell
