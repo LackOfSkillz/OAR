@@ -11,8 +11,9 @@ tests/.tmp*
 Thumbs.db
 .DS_Store
 
-# private data copies (D10): never commit or release
-private/
+# raw upstream copies stay local; the generated data packs are public (D20, 2026-11-28)
+private/*
+!private/Outrider_Data_*/
 tools/__pycache__/
 
 # companion app config (machine-specific)
