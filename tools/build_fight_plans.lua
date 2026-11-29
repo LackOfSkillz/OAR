@@ -84,7 +84,8 @@ for _, cls in ipairs(CLASSES) do
                   local sp = {}
                   for _, n in ipairs(sl.spells or {}) do sp[#sp + 1] = q(n) end
                   line("        { line = " .. q(sl.line) .. ", spells = { " .. table.concat(sp, ", ") .. " }, kind = "
-                    .. q(sl.kind or "filler") .. ", keep = " .. (tonumber(sl.keep) or 5) .. ", why = " .. q(sl.why or "") .. " },")
+                    .. q(sl.kind or "filler") .. ", keep = " .. (tonumber(sl.keep) or 5) .. ", why = " .. q(sl.why or "")
+                    .. (sl.up and (", up = " .. q(sl.up)) or "") .. " },")
                 end
               end
               line("      } },")

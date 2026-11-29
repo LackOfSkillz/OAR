@@ -377,19 +377,26 @@ end
 -- section "Warrior, rage"). Before: Rend sat in "Rend, Heroic Strike x3".
 -- Heroic Strike counts as cast the moment it's queued, so mashing the key
 -- re-cast Rend every 4 presses (10 rage each, a 9-21 s bleed). Now:
---   * Rend parks: "Rend,Charge". Charge can't be used in melee (or in
---     combat), so the sequence stops on it: one Rend per target, again on a
---     new target or after the fight (sequences park on a refused step, C16);
 --   * the free and gated hits first, where a refusal costs nothing: Victory
 --     Rush (free, after a kill), Execute (target under 20%), the big strike
 --     on cooldown, Overpower (after a dodge, 5 rage), Whirlwind for fury,
 --     Revenge for protection;
 --   * Bloodrage in combat on its cooldown (off the global cooldown: free rage);
---   * Heroic Strike last: only the rage left after everything above. A queued
---     Heroic Strike takes its rage at the swing, so it never blocks them.
+--   * last "Rend,Heroic Strike,Charge": Rend once per target, then one Heroic
+--     Strike, then the sequence waits on Charge, which can't fire in melee
+--     (sequences park on a refused step, C16), until a new target or the
+--     fight ends. Heroic Strike less often (Gary, 2026-11-29; Icy Veins and
+--     Mobalytics: the swing it replaces gives no rage, so mashing it starves
+--     Overpower, Mortal Strike and Execute while levelling);
+--   * Shift on the first cast line: Heroic Strike now, when the rage bar is
+--     high (off the global cooldown, so the rest of the press still runs).
+-- Battle Shout is not on Fight any more: the Pull key casts it once per
+-- fight while it's missing, and the Strike key has it on Alt.
 -- The gated lines name no required spell: the builder leaves a /cast line
--- out until it's learned. When a macro is full, Alt Battle Shout goes first
--- (the Strike key has it on Alt too), then Bloodrage, then (fury) Overpower.
+-- out until it's learned. When a macro is full, Bloodrage goes first, then
+-- (fury) Overpower.
+local REND = "/castsequence reset=combat/target Rend,Heroic Strike,Charge"
+local function copy(sl) return { line = sl.line, spells = sl.spells, kind = sl.kind, keep = sl.keep, why = sl.why } end
 local function warrior(specName, list)
   for _, b in ipairs(list) do
     local head, big, mods, rend = {}, {}, {}, false
@@ -397,8 +404,15 @@ local function warrior(specName, list)
       local l = sl.line or ""
       if l:find("Rend", 1, true) then rend = true
       elseif l == "/cast Heroic Strike" or l == "/cast Whirlwind" then -- re-added in place
+      elseif l:find("Battle Shout", 1, true) then -- Pull and Strike have it
       elseif l:find("^/cast %[mod:") then mods[#mods + 1] = sl
       elseif l == "/cast Mortal Strike" or l == "/cast Bloodthirst" or l == "/cast Shield Slam" then big[#big + 1] = sl
+      elseif l:find("Charge;", 1, true) then
+        local c = copy(sl)
+        -- the Pull key switches stance; Charge alone here keeps Fight under 255
+        c.line = "/cast [mod:shift] Heroic Strike;[nocombat] Charge"
+        c.why = "Shift: Heroic Strike now, when your rage is high; out of combat Charge (the Pull key switches to Battle Stance)"
+        head[#head + 1] = c
       else head[#head + 1] = sl end
     end
     local out = {}
@@ -411,14 +425,68 @@ local function warrior(specName, list)
     if fury then out[#out + 1] = S("/cast Whirlwind", {}, "cooldown", 4, "on cooldown (Berserker Stance)") end
     if prot then out[#out + 1] = S("/cast Revenge", {}, "reactive", 4, "after you block, dodge or parry (Defensive Stance)") end
     out[#out + 1] = S("/cast Overpower", {}, "reactive", fury and 6 or 4, "after the target dodges: 5 rage, hard hit (Battle Stance)")
+    for _, sl in ipairs(mods) do out[#out + 1] = sl end
     if rend then
-      out[#out + 1] = S("/castsequence reset=combat/target Rend,Charge", { "Rend", "Charge" }, "once", 2,
-        "Rend once per target: the sequence then waits on Charge, which can't fire in melee")
+      out[#out + 1] = S(REND, { "Rend", "Heroic Strike", "Charge" }, "once", 2,
+        "Rend once per target, then one Heroic Strike (the swing it replaces gives no rage), then it waits on Charge")
+    else
+      out[#out + 1] = S("/cast Heroic Strike", { "Heroic Strike" }, "filler", 2, "the rage left over goes into the next swing")
     end
-    for _, sl in ipairs(mods) do if sl.line:find("Battle Shout", 1, true) then sl.keep = 7 end out[#out + 1] = sl end
-    out[#out + 1] = S("/cast Heroic Strike", { "Heroic Strike" }, "filler", 2, "the rage left over goes into the next swing")
     b.slots = out
   end
+end
+
+-- 7. Warrior Pull key (Gary, 2026-11-29: "make our pull key do exactly
+-- that", the researched opener, "plus add shift: if shift is pressed then
+-- use the bow or thrown weapon"). One line does the opening: Shift and a
+-- ranged weapon on: the shot; else Charge out of combat (Battle Stance
+-- first in another stance), Intercept in a fight (from 30). Then, in the
+-- fight: Bloodrage, next press Battle Shout (only while it's missing), once
+-- per fight. Bloodrage comes after the Charge, not before: in Classic it puts
+-- you in combat, and Charge only works out of combat. Battle Shout costs 10
+-- rage, which you have after the Charge. Rend comes from the Fight key's
+-- first press. Bloodrage is learned at 10 (catalog learn table): below that
+-- the line is Battle Shout alone (a castsequence with an unlearned step
+-- would wait on it).
+local SHOT = "[mod:shift,equipped:Thrown] Throw;[mod:shift,equipped:Bows] Shoot Bow;" ..
+  "[mod:shift,equipped:Crossbows] Shoot Crossbow;[mod:shift,equipped:Guns] Shoot Gun;"
+local function shout(from)
+  local rage = from >= 10
+  local seq = rage and "Bloodrage,Battle Shout,Charge" or "Battle Shout,Charge"
+  local sl = S("/castsequence [combat,nomod] reset=combat " .. seq, rage and { "Bloodrage", "Battle Shout", "Charge" } or { "Battle Shout", "Charge" },
+    "buff", 3, rage and "in the fight: Bloodrage, then Battle Shout while it's missing, once per fight (after the Charge: Bloodrage before it would block it)"
+      or "in the fight: Battle Shout while it's missing, once per fight")
+  if rage then sl.up = "/cast [combat,nomod] Bloodrage" end
+  return sl
+end
+local function warriorPull(list)
+  local out = {}
+  for _, b in ipairs(list) do
+    local target, charge, intercept
+    for _, sl in ipairs(b.slots) do
+      local l = sl.line or ""
+      if l:find("^/targetenemy") then target = sl
+      elseif l:find("Charge", 1, true) then charge = sl
+      elseif l:find("Intercept", 1, true) then intercept = sl end
+    end
+    if charge then
+      local function bracket(from)
+        local c = copy(charge)
+        c.line = "/cast " .. SHOT .. "[nocombat,stance:1] Charge;[nocombat] Battle Stance" .. (intercept and ";Intercept" or "")
+        c.spells, c.keep = { "Charge" }, 2
+        c.why = "Shift: your equipped ranged weapon (bow, gun, crossbow or thrown); else Charge (Battle Stance first in another stance)"
+          .. (intercept and "; in a fight, Intercept to close the gap (Berserker Stance)" or "")
+        return { from = from, slots = { target, c, shout(from) } }
+      end
+      out[#out + 1] = bracket(b.from)
+      local nextFrom = list[_ + 1] and list[_ + 1].from or 99
+      if b.from < 10 and nextFrom > 10 then out[#out + 1] = bracket(10) end
+    else
+      out[#out + 1] = b
+    end
+  end
+  for i = #list, 1, -1 do list[i] = nil end
+  for i, b in ipairs(out) do list[i] = b end
 end
 
 return function(catalog)
@@ -433,6 +501,7 @@ return function(catalog)
             if key == "heal" and HEAL[cls] then r = resolve(HEAL[cls]) end
             gated(cls, key, r)
             if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
+            if cls == "WARRIOR" and key == "ranged" then warriorPull(r) end
             if cls == "WARRIOR" and key == "react" then
               for _, b in ipairs(r) do
                 local has = false

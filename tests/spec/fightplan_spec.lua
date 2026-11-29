@@ -352,7 +352,7 @@ T.describe("fight plans: forms and stances", function()
 
   T.it("warrior: out of Battle Stance the first press goes to Battle Stance, the next one charges", function()
     local _, ns, F = char("WARRIOR", 10, { "Heroic Strike", "Charge", "Rend", "Battle Shout", "Battle Stance" })
-    T.contains(F:Body("ranged"), "/cast [nocombat,stance:1] Charge;[nocombat] Battle Stance")
+    T.contains(F:Body("pull"), "[nocombat,stance:1] Charge;[nocombat] Battle Stance")
     T.eq(#ns.Errors.list, 0)
   end)
 end)

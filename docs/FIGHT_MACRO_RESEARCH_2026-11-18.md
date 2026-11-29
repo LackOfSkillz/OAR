@@ -508,3 +508,14 @@ The gated lines are refused at no cost until their moment. Rend is left out agai
 **Unverified on Forever:**
 - Whether a refused Charge parks the sequence (the hunter Arcane Shot park suggests it does).
 - Whether a queued Heroic Strike takes its rage at the swing.
+
+## Warrior, Pull key and less Heroic Strike (2026-11-29)
+
+Gary asked for the researched opener on Pull, Shift on Pull for the ranged weapon, and Heroic Strike less often on Fight.
+
+Sources: Mobalytics Forever warrior guides (opener Battle Shout, Bloodrage, Charge, Overpower, Rend; Heroic Strike as the rage dump), Icy Veins Forever Arms levelling and Classic DPS rotation (Heroic Strike replaces the next swing, which then gives no rage: mostly avoid it while levelling), Warcraft Tavern, Method.
+
+- **Pull:** `/cast [mod:shift,equipped:<type>] <shot>;[nocombat,stance:1] Charge;[nocombat] Battle Stance;Intercept`, then `/castsequence [combat,nomod] reset=combat Bloodrage,Battle Shout,Charge`. Only the shot for the weapon in the ranged slot is written (four would not fit 255; slot 18 changes rewrite the keys). Bloodrage goes after Charge, not before as Mobalytics lists it: in Classic, Bloodrage puts you in combat and Charge only works out of combat (unverified on Forever). Battle Shout costs 10 rage, so it waits for the Charge's rage. The line is there only while Battle Shout is missing; when it's up it's `/cast [combat,nomod] Bloodrage`. Below 10 (no Bloodrage) it's `Battle Shout,Charge`.
+- **Fight:** Heroic Strike moved into the Rend sequence: `Rend,Heroic Strike,Charge` (one of each per target, then it waits on Charge). Shift on the Charge line queues Heroic Strike at will. Fight lost Battle Shout (Pull casts it, Strike has it on Alt) and its Battle Stance clause (Pull switches stance), to stay under 255.
+- Unverified in game: the Charge park; whether Bloodrage still blocks Charge on Forever.
+

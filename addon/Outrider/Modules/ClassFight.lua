@@ -61,6 +61,9 @@ for cls, list in pairs(BUFFS) do
   F.WATCH[cls] = F.WATCH[cls] or {}
   for _, b in ipairs(list) do for _, n in ipairs(b[1]) do table.insert(F.WATCH[cls], n) end end
 end
+-- the warrior Pull key's Battle Shout line is there only while the shout is
+-- missing (a plan "buff" slot), so the keys are rewritten when it changes
+table.insert(F.WATCH.WARRIOR, "Battle Shout")
 
 local function buffLines(cls, add, keep)
   for _, b in ipairs(BUFFS[cls] or {}) do
@@ -227,19 +230,23 @@ function CASTER.WARRIOR(kind, add)
     return
   end
   -- the same order as the plans (tools/fight_plan_fixes.lua, 6): free and
-  -- gated hits first, Rend once per target, Heroic Strike with what's left
-  if known("Charge") then add(2, "/cast [nocombat,stance:1] Charge;[nocombat] Battle Stance", "opens the pull from range; in another stance, Battle Stance first") end
+  -- gated hits first, then Rend and one Heroic Strike per target
+  if known("Charge") then
+    if known("Heroic Strike") then
+      add(2, "/cast [mod:shift] Heroic Strike;[nocombat] Charge", "Shift: Heroic Strike now; out of combat Charge (the Pull key switches stance)")
+    else
+      add(2, "/cast [nocombat,stance:1] Charge;[nocombat] Battle Stance", "opens the pull from range; in another stance, Battle Stance first")
+    end
+  end
   if known("Bloodrage") then add(6, "/cast [combat] Bloodrage", "in a fight, on its cooldown: free rage") end
   if known("Victory Rush") then add(3, "/cast Victory Rush", "after a kill: free hit and a heal") end
   if known("Execute") then add(3, "/cast Execute", "target under 20% health") end
   local big = first("Mortal Strike", "Bloodthirst", "Shield Slam")
   if big then add(3, "/cast " .. big, "whenever it is off cooldown") end
   if known("Overpower") then add(4, "/cast Overpower", "after the target dodges") end
-  if known("Rend") and known("Charge") then
-    add(2, "/castsequence reset=combat/target Rend,Charge", "Rend once per target: the sequence then waits on Charge, which can't fire in melee")
-  end
-  if known("Battle Shout") then add(7, "/cast [mod:alt] Battle Shout", "Alt: Battle Shout (3 minutes)") end
-  if known("Heroic Strike") then add(2, "/cast Heroic Strike", "the rage left over goes into the next swing") end
+  if known("Rend") and known("Charge") and known("Heroic Strike") then
+    add(2, "/castsequence reset=combat/target Rend,Heroic Strike,Charge", "Rend and one Heroic Strike per target, then it waits on Charge")
+  elseif known("Heroic Strike") then add(2, "/cast Heroic Strike", "the rage left over goes into the next swing") end
 end
 
 -- Rogue. Key 1: Cheap Shot from Stealth, then a combo loop: builder, builder,
@@ -436,7 +443,7 @@ for cls, kinds in pairs({ WARRIOR = { "ranged", "melee" }, ROGUE = { "ranged", "
 end
 
 local E = F.EXPLAIN
-E.WARRIOR = { ranged = "Key 1, spam it: Charge, Battle Shout, Rend once, your big strike on cooldown, Heroic Strike.",
+E.WARRIOR = { ranged = "Fight, spam it: Victory Rush, Execute, your big strike, Overpower, then Rend and one Heroic Strike per target. Shift: Heroic Strike now. Pull: Charge (Shift: your bow or thrown), then Bloodrage and Battle Shout.",
   melee = "Key 2: press when Overpower, Revenge or Execute lights up; Thunder Clap on a pack." }
 -- Rogue: no key numbers (tour 2026-11-19: Gary's bar is Fight 1, Pull 2,
 -- Strike 3, so "key 2" was wrong); the text names the macro instead.

@@ -201,6 +201,10 @@ function M:Lines(kind, add)
     -- a clause for a spell not learned yet drops out of the line (the rogue
     -- Strike key's Pick Pocket before level 4); a line with nothing left is skipped
     local text = not skip and M.KnownLine(sl.line)
+    -- a buff that's up can leave a line behind (the warrior Pull key: Bloodrage
+    -- still fires when Battle Shout is already on)
+    if skip and sl.up then text, skip = M.KnownLine(sl.up), false end
+    if text then text = M.ShiftShot(text) end
     if not text then skip = true end
     -- smart loadout: this mob's better imbue / shock / nuke (Modules/Loadout.lua)
     if text and ns.Loadout then
@@ -280,6 +284,32 @@ end
 -- "/cast [mod:shift] Frost Trap; [mod:ctrl] Explosive Trap; Freezing Trap" at
 -- level 20 keeps "/cast Freezing Trap" (a clause's own conditions stay). nil
 -- when nothing castable is left. Other lines (/use, #showtooltip...) pass.
+-- The warrior Pull key's Shift shot (Gary, 2026-11-29): one clause per
+-- ranged weapon type ("[mod:shift,equipped:Bows] Shoot Bow") would not fit
+-- 255 characters with all four learned, so only the type in the ranged slot
+-- stays (the keys are rewritten when slot 18 changes). Item not cached yet:
+-- all of them stay; no ranged weapon: none.
+function M.RangedType()
+  local link = C.Call("GetInventoryItemLink", "player", 18)
+  if not link then return false end
+  local info = C.ItemInfo(link)
+  return info and info.subclass or nil
+end
+function M.ShiftShot(l)
+  if not l:find("[mod:shift,equipped:", 1, true) then return l end
+  local verb, rest = l:match("^(/cast)%s+(.*)$")
+  if not verb then return l end
+  local have = M.RangedType()
+  if have == nil then return l end
+  local keep = {}
+  for clause in (rest .. ";"):gmatch("([^;]*);") do
+    local t = clause:match("^%[mod:shift,equipped:([^%]]+)%]")
+    if not t or t == have then keep[#keep + 1] = clause end
+  end
+  if #keep == 0 then return nil end
+  return verb .. " " .. table.concat(keep, ";")
+end
+
 function M.KnownLine(l)
   local verb, rest = l:match("^(/cast)%s+(.*)$")
   if not verb then return l end
