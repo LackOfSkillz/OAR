@@ -2,6 +2,6 @@
 ## Title: Outrider Data: walked routes
 ## Notes: NPC patrol routes used as walkable ground, converted from QuestieDB (GPLv3, see LICENSE-DATA.txt).
 ## LoadOnDemand: 1
-## X-Source: QuestieDB 0f7d8adc92b28ac6594f4ad8745257f4d9784edf
+## X-Source: QuestieDB 01902c6c35cc09efdc41f4e731f701e63f98f67d
 
 Data.lua

@@ -51,7 +51,7 @@ def questiedb_dir(cfg, args):
     if os.path.isdir(path):
         return path
     import glob, tempfile, zipfile
-    zips = sorted(glob.glob(os.path.join(ROOT, "private", "questie-source", "Questie-*.zip")))
+    zips = q.questie_zips()
     if not zips:
         sys.exit("No QuestieDB installed and no saved Questie zip in private/questie-source")
     tmp = tempfile.mkdtemp(prefix="questiedb_")

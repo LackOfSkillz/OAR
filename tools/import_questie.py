@@ -14,6 +14,16 @@ Every entry is marked verified = false (community data) until seen in game.
 import base64, json, os, re, shutil, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def questie_zips(root=None):
+    """the saved Questie downloads, oldest first by version number: "v12.16.0"
+    is newer than "v12.6.5", which a plain name sort got wrong (2026-11-29)"""
+    import glob
+    def version(p):
+        m = re.search(r"Questie-v([\d.]+)", os.path.basename(p))
+        return tuple(int(x) for x in m.group(1).split(".") if x) if m else ()
+    return sorted(glob.glob(os.path.join(root or ROOT, "private", "questie-source", "Questie-*.zip")), key=version)
 OUT = os.path.join(ROOT, "private", "Outrider_Data_NPC")
 
 # Classic npcFlags (Forever uses the Classic rules table in QuestieDB).
@@ -198,7 +208,7 @@ def main():
     if not os.path.isdir(questiedb):
         # Questie uninstalled: fall back to the saved download (private/questie-source, D10).
         import glob, tempfile, zipfile
-        zips = sorted(glob.glob(os.path.join(ROOT, "private", "questie-source", "Questie-*.zip")))
+        zips = questie_zips()
         if not zips:
             sys.exit("No QuestieDB installed and no saved Questie zip in private/questie-source")
         tmp = tempfile.mkdtemp(prefix="questiedb_")

@@ -2,6 +2,6 @@
 ## Title: Outrider Data: Gear sources (private)
 ## Notes: Private copy of item sources from QuestieDB (GPLv3, see Outrider DECISIONS D10/D13). Not for redistribution.
 ## LoadOnDemand: 1
-## X-Source: QuestieDB 0f7d8adc92b28ac6594f4ad8745257f4d9784edf + ForeverDB 2026-11-23 (641b78f3d45d8d2d)
+## X-Source: QuestieDB 01902c6c35cc09efdc41f4e731f701e63f98f67d + ForeverDB 2026-11-23 (641b78f3d45d8d2d)
 
 Data.lua

@@ -25,7 +25,7 @@ INSIDE_SHARE = 0.6             # an item counts as a dungeon drop when this shar
 
 def questiedb_dir():
     import glob, tempfile, zipfile
-    zips = sorted(glob.glob(os.path.join(q.ROOT, "private", "questie-source", "Questie-*.zip")))
+    zips = q.questie_zips()
     if not zips:
         sys.exit("No saved Questie zip in private/questie-source")
     tmp = tempfile.mkdtemp(prefix="questiedb_")
