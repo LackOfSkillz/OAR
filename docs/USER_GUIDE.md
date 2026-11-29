@@ -101,7 +101,8 @@ Outrider spots rares by itself from nameplates, your target and mouseover.
 - **Waypoints.** /ride way <x> <y> [title] sets one on this map; /ride near <spirit|flight|vendor|repair|trainer|mail|bank|ah|stable|inn|ammo> goes to the nearest. When you die, a waypoint to the nearest spirit healer appears by itself.
 - **Travel planner and Journey.** Find page: 1, pick a place, quest or item (the three best picks for you are on top, or choose what you're looking for on the left, or type a name); 2, press Go; 3, follow the gold arrow. Your trip on the right shows each step, across zones by flight, boat or portal.
 - **Coordinates.** Under the minimap while you move. /ride coords prints them.
-- **Herbs and ore.** Herb and ore spawn points for the world (with the optional node pack), a reminder when Find Herbs is off, and where each herb grows (/ride herbs).
+- **Herbs and ore.** Herb and ore spawn points for the world, only what you can gather: herbs for an herbalist, ore for a miner. A reminder when Find Herbs is off, and where each herb grows (/ride herbs).
+- **Gathering run.** Click an herb or ore pin on the map, then Gather run (or type /ride gather, /ride gather ore). Outrider works out the shortest loop round every node of that kind in the zone. The arrow points at one node; when you get there it points at the next, round and round. Skip moves on now, Stop on the run bar ends it, and so does picking any other destination.
 - **Discovery.** Outrider records the NPCs you meet (account-wide) to build its own map of WoW Forever, since zones were redrawn. /ride discovered.
 
 ## Gear
@@ -268,6 +269,7 @@ Type each after `/ride` (or `/outrider`). In game, the All commands page lists t
 | `/ride fishwant` | <fish> [count] \| remove <fish> \| clear  fish you want, counted from your bags |
 | `/ride foodrules` | foodrules prefer\|never\|allow <food name> \| old \| list |
 | `/ride forecast` | respawn and gold forecasts |
+| `/ride gather` | [herb\|ore] \| skip \| stop  a loop round every node you can gather in this zone; the arrow moves on at each stop |
 | `/ride gear` | save <name> \| <name> \| list \| delete <name>  gear sets |
 | `/ride gearwindow` | gearwindow  display equipment sets with missing-item report |
 | `/ride grave` | grave  observed subzone-specific graveyard prediction |

@@ -301,6 +301,7 @@ Modules\MapDock.lua
 Modules\Coords.lua
 Modules\Travel.lua
 Modules\Journey.lua
+Modules\GatherRun.lua
 Modules\LevelRoutes.lua
 Modules\Finder.lua
 UI\HelpData.lua
