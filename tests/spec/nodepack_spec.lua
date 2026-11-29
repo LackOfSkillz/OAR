@@ -67,4 +67,46 @@ T.describe("node pack switch", function()
     ns.NodePack:SetShown(true)
     T.eq(#ns.NodePack:Pins(1412), 1)
   end)
+
+  T.it("nodes you gathered on other characters: a miner sees their ore, not their herbs", function()
+    local _, ns = session("Mining", 1)
+    ns.db.global.nodes = {
+      { kind = "herb", mapID = 1412, x = 0.30, y = 0.30, name = "Peacebloom", count = 3 },
+      { kind = "ore", mapID = 1412, x = 0.40, y = 0.40, name = "Copper Vein", count = 1 },
+      { kind = "pool", mapID = 1412, x = 0.45, y = 0.45, name = "Pool", count = 1 },
+    }
+    ns.MapPins:Invalidate()
+    local kinds = {}
+    for _, p in ipairs(ns.MapPins:PinsFor(1412)) do if p.id:find("^node%-") then kinds[p.kind] = true end end
+    T.ok(kinds.ore, "your ore")
+    T.eq(kinds.herb, nil, "herbs only for an herbalist")
+    T.ok(kinds.pool, "fishing spots for everyone")
+    T.eq(#ns.db.global.nodes, 3, "nothing removed from the saved list")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
+  T.it("an herbalist sees the herbs, not the ore; neither profession: only fishing spots", function()
+    local _, ns = session("Herbalism", 5)
+    ns.db.global.nodes = {
+      { kind = "herb", mapID = 1412, x = 0.30, y = 0.30, name = "Peacebloom", count = 3 },
+      { kind = "ore", mapID = 1412, x = 0.40, y = 0.40, name = "Copper Vein", count = 1 },
+    }
+    local got = {}
+    for _, n in ipairs(ns.LootLog:GatherableFor(1412)) do got[n.kind] = true end
+    T.ok(got.herb)
+    T.eq(got.ore, nil)
+    local _, ns2 = session(nil)
+    ns2.db.global.nodes = { { kind = "herb", mapID = 1412, x = 0.3, y = 0.3, name = "Peacebloom", count = 1 } }
+    T.eq(#ns2.LootLog:GatherableFor(1412), 0)
+  end)
+
+  T.it("spots recorded in game are labelled so; the guide's stay guide", function()
+    local _, ns = session("Mining", 1)
+    ns.NodePack.maps = { [1412] = { { "Copper Vein", "ore", { 0.30, 0.30 } }, { "Copper Vein", "ore", { 0.70, 0.70 }, true } } }
+    local names = {}
+    for _, p in ipairs(ns.NodePack:Pins(1412)) do names[p.x] = p.name end
+    T.eq(names[0.30], "Copper Vein (guide)")
+    T.eq(names[0.70], "Copper Vein (seen in game)")
+    T.eq(#ns.Errors.list, 0)
+  end)
 end)

@@ -38,7 +38,12 @@ def find_questiedb(args, cfg):
     if os.path.isdir(path):
         return path
     import glob, tempfile, zipfile
-    zips = sorted(glob.glob(os.path.join(q.ROOT, "private", "questie-source", "Questie-*.zip")))
+    # newest version last by its numbers: "v12.16.0" is newer than "v12.6.5",
+    # which a plain name sort got wrong (2026-11-29)
+    def version(p):
+        m = re.search(r"Questie-v([\d.]+)", os.path.basename(p))
+        return tuple(int(x) for x in m.group(1).split(".") if x) if m else ()
+    zips = sorted(glob.glob(os.path.join(q.ROOT, "private", "questie-source", "Questie-*.zip")), key=version)
     if not zips:
         sys.exit("No QuestieDB installed and no saved Questie zip in private/questie-source")
     tmp = tempfile.mkdtemp(prefix="questiedb_")

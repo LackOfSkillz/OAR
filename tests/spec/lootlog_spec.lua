@@ -23,6 +23,7 @@ T.describe("loot log", function()
 
   T.it("a herb gathered becomes a node pin; the same spot again just counts up", function()
     local game, ns = session()
+    game.prof = { name = "Herbalism", skill = 10, max = 75, line = 1, recipes = {} } -- herb pins are for herbalists
     game.loot = { { id = 2447, name = "Peacebloom", count = 2 } }
     game:fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 2366)
     game:fire("LOOT_OPENED")

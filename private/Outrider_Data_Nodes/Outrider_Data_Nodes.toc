@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Title: Outrider Data: herb and ore nodes (private)
-## Notes: Private copy of node spawns from QuestieDB (GPLv3, see Outrider DECISIONS D10). Not for redistribution.
+## Title: Outrider Data: herb and ore nodes
+## Notes: Herb and ore spawns from QuestieDB (GPLv3, upstream rights stay with the Questie authors) plus spots Outrider recorded in game.
 ## LoadOnDemand: 1
-## X-Source: QuestieDB 0f7d8adc92b28ac6594f4ad8745257f4d9784edf
+## X-Source: QuestieDB 01902c6c35cc09efdc41f4e731f701e63f98f67d
 
 Data.lua

@@ -140,8 +140,11 @@ T.describe("nexus review R11: observation times from the real producers", functi
     ns.Travel.Here = function() return { mapID = 1, x = 0.5, y = 0.5 } end
     L.NodesFor = function() return { { mapID = 1, x = 0.4, y = 0.4, kind = "herb", name = "Peacebloom" } } end
     L.NodeState = function() return "up", 120 end
+    -- an herbalist: herbs are only offered to one (2026-11-29)
+    local kinds = ns.NodePack.Kinds
+    ns.NodePack.Kinds = function() return { herb = true } end
     local cur = N:Replan("x")
-    ns.Travel.Here, L.NodesFor, L.NodeState = here, nodes, st
+    ns.Travel.Here, L.NodesFor, L.NodeState, ns.NodePack.Kinds = here, nodes, st, kinds
     local row
     for id, node in pairs(cur.graph.nodes) do if id:find("gather") then row = ns.IntelEvidence:Get(node.opp.evidenceIds[1]) end end
     T.ok(row) T.eq(row.observedAt, game.now - 120)

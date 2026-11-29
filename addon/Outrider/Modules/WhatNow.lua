@@ -366,7 +366,7 @@ SOURCES.gather = function()
   local here = ns.Travel and ns.Travel.Here()
   if not (L and here and here.mapID) then return {} end
   local out = {}
-  for _, n in ipairs(L:NodesFor(here.mapID) or {}) do
+  for _, n in ipairs((L.GatherableFor and L:GatherableFor(here.mapID)) or L:NodesFor(here.mapID) or {}) do
     local state, age = L:NodeState(n.mapID, n.x, n.y)
     if state == "up" then
       local fish = n.kind == "fish" or n.kind == "pool"

@@ -179,6 +179,23 @@ function M:NodesFor(mapID)
   return out
 end
 
+-- The gathered nodes this character can use (Gary, 2026-11-29: "if I'm an
+-- herbalist I only see herb nodes on the map, if I'm a miner only mining
+-- nodes"). The node list is account-wide (your other characters and guild
+-- shares add to it), so herbs show only with Herbalism and ore only with
+-- Mining, as the node pack already did. Fishing spots show for everyone.
+-- Nothing is removed from the saved list: learn the profession and they're back.
+function M:GatherableFor(mapID)
+  local all = self:NodesFor(mapID)
+  local NP = ns.NodePack
+  if not (NP and NP.Kinds) then return all end
+  local kinds, out = NP:Kinds(), {}
+  for _, n in ipairs(all) do
+    if (n.kind ~= "herb" and n.kind ~= "ore") or kinds[n.kind] then out[#out + 1] = n end
+  end
+  return out
+end
+
 -- the estimated value of what you looted this session (an estimate, not gold)
 function M:SessionValue() return tonumber(self.sessionValue) end
 

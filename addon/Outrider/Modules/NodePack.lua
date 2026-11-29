@@ -59,7 +59,8 @@ function M:For(mapID)
   if not rows then return {} end
   local kinds, out = self:Kinds(), {}
   for _, r in ipairs(rows) do
-    if self:CanGather(r[1], r[2], kinds) then out[#out + 1] = { name = r[1], kind = r[2], points = r[3] } end
+    -- r[4]: a spot recorded on WoW Forever (tools/import_nodes.py), not a guide's
+    if self:CanGather(r[1], r[2], kinds) then out[#out + 1] = { name = r[1], kind = r[2], points = r[3], checked = r[4] == true } end
   end
   return out
 end
@@ -82,7 +83,7 @@ function M:Pins(mapID, hidden)
         end
         if not mine then
           out[#out + 1] = { id = "pack-" .. node.kind .. "-" .. mapID .. "-" .. i, kind = node.kind, mapID = mapID,
-            x = x, y = y, name = node.name .. " (guide)" }
+            x = x, y = y, name = node.name .. (node.checked and " (seen in game)" or " (guide)") }
           if #out >= M.MAX_PINS then return out end
         end
       end

@@ -368,9 +368,9 @@ function M:BuildPins(mapID)
         icon = cls and ("Interface" .. "\\" .. "Icons" .. "\\" .. "ClassIcon_" .. cls) or nil }
     end
   end
-  -- Gathering nodes Gary found (LootLog)
+  -- Gathering nodes Gary found (LootLog): herbs only for an herbalist, ore only for a miner
   if ns.LootLog and ns.LootLog.enabled then
-    for i, n in ipairs(ns.LootLog:NodesFor(mapID)) do
+    for i, n in ipairs(ns.LootLog:GatherableFor(mapID)) do
       if not hidden[n.kind] then
         out[#out + 1] = { id = "node-" .. n.kind .. "-" .. i, kind = n.kind, mapID = mapID, x = n.x, y = n.y,
           name = (n.name or n.kind) .. " (x" .. (n.count or 1) .. ")" ..
@@ -581,6 +581,8 @@ end
 
 function M:OnEnable()
   self:On("PLAYER_LOGOUT", function(mod) mod:Info("map pin lists built %d times this session", M.builds) end)
+  -- learned or dropped Herbalism / Mining: the gathering pins change
+  self:On("SKILL_LINES_CHANGED", function(mod) mod:Invalidate() end)
   local map = rawget(_G, "WorldMapFrame")
   if not map or not map.GetCanvas then self:Warn("no world map canvas: pins off") return end
   self.map = map
