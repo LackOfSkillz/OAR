@@ -1,0 +1,9 @@
+{
+  "about": "Generated files that tools/preservation_check.py does not compare value by value: they are rebuilt from sources kept in this repository, so nothing collected can be lost by rebuilding them, and git keeps every earlier version. Only files whose every source is in the repository belong here. Imports from outside data (MapOverlays.lua, SpellInfo.lua, the Outrider_Data_* packs) stay protected. A listed file whose source is gone is compared again.",
+  "files": {
+    "addon/Outrider/Data/FightPlans.lua": {
+      "sources": ["docs/fight_macro_catalog_draft.lua", "tools/fight_plan_fixes.lua", "tools/build_fight_plans.lua"],
+      "why": "fight macro plans, rebuilt by tools/build_fight_plans.lua whenever a macro is tuned (2026-11-29: every rebuild failed the gate)"
+    }
+  }
+}

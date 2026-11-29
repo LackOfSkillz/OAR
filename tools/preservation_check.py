@@ -24,6 +24,10 @@ The record-id fallback is never accepted as content verification there.
 A data file that was removed on purpose must be moved, not deleted: list its new
 path in docs/quality/preservation_moves.json ({"old": "new"}).
 
+A file rebuilt from sources kept in this repository (the fight macro plans) is
+listed in docs/quality/preservation_generated.json and not compared value by
+value while all its sources exist: rebuilding it loses nothing collected.
+
     python tools/preservation_check.py [--base SHA] [--require-content]
 Exit 0 when nothing is missing, 1 when something is (or, with
 --require-content, when anything couldn't be verified), 2 when the base
@@ -102,6 +106,21 @@ def load_revisions():
     return allowed
 
 
+def load_generated():
+    """{path: why} for the generated files whose every source is in the repository"""
+    p = os.path.join(ROOT, "docs", "quality", "preservation_generated.json")
+    if not os.path.exists(p):
+        return {}
+    with open(p, encoding="utf-8") as f:
+        rows = json.load(f).get("files", {})
+    out = {}
+    for path, row in rows.items():
+        srcs = row.get("sources") or []
+        if srcs and all(os.path.exists(os.path.join(ROOT, s)) for s in srcs):
+            out[path] = row.get("why", "")
+    return out
+
+
 def data_files(listing):
     for path in listing:
         if not path.endswith(".lua"):
@@ -169,7 +188,12 @@ def main(argv):
             print("preservation: lupa is not installed, so content can't be compared (--require-content)")
             return 1
         unverified.append("lupa not installed: content not compared, record ids only")
+    generated = load_generated()
+    skipped = 0
     for path in data_files(listing.splitlines()):
+        if path in generated:
+            skipped += 1
+            continue
         old = git("show", f"{base}:{path}")
         cur_path = moves.get(path, path)
         full = os.path.join(ROOT, cur_path)
@@ -191,7 +215,8 @@ def main(argv):
             print("  " + p)
         return 1
     print(f"preservation: {checked} data files keep everything from {base[:7]}"
-          f" ({len(unverified)} unverified note(s) above)")
+          f" ({len(unverified)} unverified note(s) above"
+          + (f"; {skipped} generated file(s) rebuilt from repository sources not compared" if skipped else "") + ")")
     return 0
 
 

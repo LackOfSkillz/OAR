@@ -157,6 +157,18 @@ class StrictFailsClosed(unittest.TestCase):
             return {"x" + chr(9) + "1"}, []
         return run
 
+    def test_generated_plans_skipped_only_while_sources_exist(self):
+        gen = PC.load_generated()
+        self.assertIn("addon/Outrider/Data/FightPlans.lua", gen)
+        for path in gen:
+            self.assertNotIn("Outrider_Data_", path, "imported data packs stay protected")
+        keep = PC.os.path.exists
+        PC.os.path.exists = lambda p: False if p.endswith("fight_macro_catalog_draft.lua") else keep(p)
+        try:
+            self.assertNotIn("addon/Outrider/Data/FightPlans.lua", PC.load_generated(), "source gone: compared again")
+        finally:
+            PC.os.path.exists = keep
+
     def test_missing_lupa_fails_strict_only(self):
         self.assertEqual(self.run_main(None, "--require-content"), 1)
         self.assertEqual(self.run_main(None), 0, "the non-strict gate falls back to ids")
