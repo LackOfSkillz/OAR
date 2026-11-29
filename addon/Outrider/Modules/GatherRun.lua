@@ -197,6 +197,40 @@ function M:Next(why)
   self:Point()
 end
 
+-- A node you just found (gathered or moused over, LootLog OTR_NODE_FOUND)
+-- joins the running loop where it adds the fewest yards (Gary, 2026-11-29:
+-- "I'm finding a ton that's not in our db, be sure they get added"). A spot
+-- already within MERGE yards of a stop is that stop. Every new node is saved
+-- by LootLog either way, so the next run you start has it too.
+function M:AddFound(n)
+  local run = self.run
+  if not (run and n and n.mapID == run.mapID and n.kind == run.kind and n.x and n.y) then return false end
+  local w, h = ns.Waypoints.MapSize(run.mapID)
+  if not w then w, h = 1000, 1000 end
+  local p = { n.x, n.y }
+  local stops = run.stops
+  for _, s in ipairs(stops) do
+    if dist(p, { s.x, s.y }, w, h) < M.MERGE then return false end
+  end
+  local best, cost = 1, nil
+  for i = 1, #stops do
+    local a, b = stops[i], stops[i % #stops + 1]
+    local c = dist({ a.x, a.y }, p, w, h) + dist(p, { b.x, b.y }, w, h) - dist({ a.x, a.y }, { b.x, b.y }, w, h)
+    if not cost or c < cost then best, cost = i, c end
+  end
+  -- after stop `best`; the stop you're heading to keeps its place in the order
+  table.insert(stops, best + 1, { x = n.x, y = n.y, name = n.name, n = 1, found = true })
+  if best + 1 <= run.i then run.i = run.i + 1 end
+  run.yards = math.floor((run.yards or 0) + (cost or 0) + 0.5)
+  run.added = (run.added or 0) + 1
+  self:Info("gathering run: new %s %s added as stop %d of %d", n.kind, tostring(n.name), best + 1, #stops)
+  self:UpdateBar()
+  -- the arrow's title shows "i/total": refresh it without moving the arrow on
+  local cur = ns.Waypoints.current
+  if cur and cur.opts and cur.opts.gather then self:Point() end
+  return true
+end
+
 function M:Stop(why)
   if not self.run then return end
   self:Info("gathering run stopped (%s) at stop %d of %d", tostring(why), self.run.i, #self.run.stops)
@@ -254,7 +288,8 @@ function M:UpdateBar()
   if not (f and run) then return end
   local s = run.stops[run.i]
   f.text:SetText(string.format("%s: stop %d of %d, %s", M.LABEL[run.kind], run.i, #run.stops, tostring(s.name or run.kind)))
-  f.sub:SetText(string.format("loop %d yards%s", run.yards or 0, run.laps and (", lap " .. (run.laps + 1)) or ""))
+  f.sub:SetText(string.format("loop %d yards%s%s", run.yards or 0, run.laps and (", lap " .. (run.laps + 1)) or "",
+    run.added and (", " .. run.added .. " new found on the way") or ""))
 end
 
 -- ------------------------------------------------------------- events
@@ -263,6 +298,8 @@ function M:OnEnable()
   self:On("OTR_WAYPOINT_CLEARED", function(mod, _, w, why)
     if mod.run and why == "arrived" and w and w.opts and w.opts.gather then mod:Next("arrived") end
   end)
+  -- a node you found yourself joins the loop now
+  self:On("OTR_NODE_FOUND", function(mod, _, n) if mod.run then mod:AddFound(n) end end)
   -- you picked another destination (a trainer, a quest, a map pin): the run ends
   self:On("OTR_WAYPOINT_SET", function(mod, _, w)
     if mod.run and not mod.setting and not (w and w.opts and w.opts.gather) then mod:Stop("another destination") end

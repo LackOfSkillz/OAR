@@ -98,4 +98,34 @@ T.describe("gathering run", function()
     T.eq(ns.GatherRun.run, nil)
     T.eq(#ns.Errors.list, 0)
   end)
+
+  T.it("a node you find on the way joins the loop now; the arrow keeps its stop", function()
+    local game, ns = session("Herbalism")
+    local G = ns.GatherRun
+    G:Start()
+    ns.Waypoints:Clear("arrived") -- heading to stop 2
+    local target = G.run.stops[G.run.i]
+    local before = #G.run.stops
+    -- you gather a Peacebloom nobody had on the map, between stops
+    game.player = game.player or {}
+    ns.LootLog:AddNode("herb", 1412, 0.50, 0.15, "Peacebloom")
+    T.eq(#G.run.stops, before + 1, "added to the loop")
+    T.eq(G.run.stops[G.run.i], target, "still heading to the same stop")
+    T.eq(G.run.added, 1)
+    -- the same spot again, or one by an existing stop, is no new stop
+    ns.LootLog:AddNode("herb", 1412, 0.50, 0.15, "Peacebloom")
+    ns.LootLog:AddNode("herb", 1412, 0.80, 0.201, "Peacebloom")
+    T.eq(#G.run.stops, before + 1)
+    -- ore on an herb run, or another map, stays out of it
+    ns.LootLog:AddNode("ore", 1412, 0.40, 0.40, "Copper Vein")
+    ns.LootLog:AddNode("herb", 1411, 0.40, 0.40, "Peacebloom")
+    T.eq(#G.run.stops, before + 1)
+    -- and the next run you start has it
+    G:Stop("test")
+    local _, run = G:Start()
+    local found = false
+    for _, s in ipairs(run.stops) do if math.abs(s.x - 0.50) < 0.001 and math.abs(s.y - 0.15) < 0.001 then found = true end end
+    T.ok(found, "the next loop includes the node you found")
+    T.eq(#ns.Errors.list, 0)
+  end)
 end)
