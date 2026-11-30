@@ -144,6 +144,126 @@ function M:OnObjectTooltip(tip, data)
   if node and new then node.seenOnly = true end
 end
 
+-- ------------------------------------------------ minimap dots (Gary, 2026-11-30)
+-- "Find Minerals is finding copper nodes we don't have: update the node
+-- database from the minimap." An addon can't list the tracking dots, but when
+-- the mouse rests on one the game shows its name in a tooltip. Where the
+-- cursor is on the minimap, the minimap's view radius in yards
+-- (C_Minimap.GetViewRadius) and the map size give the node's map position:
+-- MinimapPins' sum backwards. Read only, no input sent; the spot is an
+-- estimate (seenOnly, minimap = true, verified = false) and is replaced by
+-- where you stand when you gather it (LootLog:Node logs how far off it was).
+
+-- What kind of gathering node a name is, or nil.
+local nameKinds
+function M:NodeKind(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  if name:find(" Vein$") or name:find(" Deposit$") then return "ore" end
+  if ns.Data:Get("herb", name) then return "herb" end
+  if nameKinds == nil then
+    nameKinds = {}
+    local maps = ns.NodePack and ns.NodePack:Load()
+    if maps then
+      for _, rows in pairs(maps) do
+        for _, r in ipairs(rows) do if r[2] == "herb" or r[2] == "ore" then nameKinds[r[1]] = r[2] end end
+      end
+    end
+  end
+  return nameKinds[name]
+end
+
+-- Pure: cursor pixels from the minimap centre (vx right, vy up) -> map x, y.
+-- facing: the player's facing when the minimap rotates, else nil.
+function M.FromMinimap(vx, vy, half, radius, facing, mapW, mapH, px, py)
+  if not (half and half > 0 and radius and radius > 0 and mapW and mapH and mapW > 0 and mapH > 0) then return nil end
+  if vx * vx + vy * vy > half * half then return nil end
+  local east, north = vx, vy
+  if facing then
+    local c, s = math.cos(facing), math.sin(facing)
+    east, north = vx * c - vy * s, vx * s + vy * c
+  end
+  local k = radius / half
+  return px + east * k / mapW, py - north * k / mapH
+end
+
+-- Names in a minimap tooltip (several dots under the cursor come as lines).
+local function clean(s)
+  s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+function M.MinimapNames(tip)
+  local out = {}
+  local name = (tip.GetName and tip:GetName()) or "GameTooltip"
+  for i = 1, (tip.NumLines and tip:NumLines() or 0) do
+    local fs = rawget(_G, name .. "TextLeft" .. i)
+    local t = fs and fs.GetText and C.Readable(fs:GetText())
+    if type(t) == "string" then
+      for part in t:gmatch("[^\n]+") do
+        local c = clean(part)
+        if c ~= "" then out[#out + 1] = c end
+      end
+    end
+  end
+  return out
+end
+
+-- Called a few times a second while the mouse is over the minimap.
+function M:MinimapScan()
+  if not self:Settings().pinOnSight or not (ns.LootLog and ns.LootLog.enabled) then return end
+  local mm, tip = rawget(_G, "Minimap"), rawget(_G, "GameTooltip")
+  if not (mm and tip and tip.IsShown and tip:IsShown()) then return end
+  -- Blizzard's own dot tooltip only: our minimap pins own theirs (they carry .pin)
+  local owner = tip.GetOwner and tip:GetOwner()
+  local oname = owner and owner.GetName and owner:GetName()
+  if owner and owner ~= mm and (rawget(owner, "pin") ~= nil or (type(oname) == "string" and oname:find("^Outrider"))) then return end
+  local names = M.MinimapNames(tip)
+  if #names == 0 then return end
+  local mapID, px, py = C.PlayerPosition("player")
+  local mapW, mapH
+  if mapID then mapW, mapH = ns.Waypoints.MapSize(mapID) end
+  if not (mapID and px and mapW) then return end
+  local radius = C.Readable(C.Call("C_Minimap.GetViewRadius"))
+  local facing
+  if tostring(C.Call("C_CVar.GetCVar", "rotateMinimap")) == "1" then
+    facing = C.Readable(C.Call("GetPlayerFacing"))
+    if type(facing) ~= "number" then return end
+  end
+  local cx, cy = mm:GetCenter()
+  local scale = mm:GetEffectiveScale() or 1
+  local mx, my = GetCursorPosition()
+  if not (cx and mx and type(radius) == "number") then return end
+  local x, y = M.FromMinimap(mx / scale - cx, my / scale - cy, (mm:GetWidth() or 140) / 2, radius, facing, mapW, mapH, px, py)
+  if not x or x < 0 or x > 1 or y < 0 or y > 1 then return end
+  for _, nm in ipairs(names) do
+    local kind = self:NodeKind(nm)
+    if kind then
+      ns.LootLog:MarkNode(kind, mapID, x, y, "up")
+      local node, new = ns.LootLog:AddNode(kind, mapID, x, y, nm)
+      if node and new then
+        node.seenOnly, node.minimap = true, true
+        self.fromMinimap = (self.fromMinimap or 0) + 1
+        if self.fromMinimap == 1 then
+          self:Info("minimap dot recorded: %s (tooltip owner %s, radius %.0f yd)", nm,
+            owner == mm and "Minimap" or tostring(oname), radius)
+        end
+      end
+    end
+  end
+end
+
+function M:WatchMinimap()
+  if self.mmWatch or not rawget(_G, "Minimap") then return end
+  local f = CreateFrame("Frame")
+  local acc = 0
+  f:SetScript("OnUpdate", function(_, elapsed)
+    acc = acc + (elapsed or 0)
+    if acc < 0.2 then return end
+    acc = 0
+    if M.enabled and Minimap:IsMouseOver() then ns.Safe("HerbHelper:minimap", M.MinimapScan, M) end
+  end)
+  self.mmWatch = f
+end
+
 -- ------------------------------------------------ guide hints (Data/Herbs.lua)
 function M:Guide(name) return type(name) == "string" and ns.Data:Get("herb", name) or nil end
 
@@ -195,6 +315,7 @@ function M:OnEnable()
   end
   self:On("PLAYER_ENTERING_WORLD", function(mod) mod:CheckTracking() end)
   self:On("MINIMAP_UPDATE_TRACKING", function(mod) mod:CheckTracking() end)
+  self:WatchMinimap()
   if not M.hooked then
     local add, enum = C.Resolve("TooltipDataProcessor.AddTooltipPostCall"), C.Resolve("Enum.TooltipDataType.Object")
     if type(add) == "function" and enum then
@@ -211,7 +332,7 @@ end
 function M:Activity()
   local seen = 0
   for _, n in ipairs(ns.db.global.nodes or {}) do if n.seenOnly then seen = seen + 1 end end
-  return string.format("%d nodes pinned on sight", seen)
+  return string.format("%d nodes pinned on sight (%d from minimap dots this session)", seen, self.fromMinimap or 0)
 end
 
 ns.AddCommand("herbs", "  where each herb grows and the skill it needs (from guides, unverified)", function()

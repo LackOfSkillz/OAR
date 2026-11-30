@@ -94,12 +94,24 @@ function M:Node(kind, items)
   local mapID, x, y = C.PlayerPosition("player")
   if not (mapID and x) then return end
   self:MarkNode(kind, mapID, x, y, "picked")
-  return self:AddNode(kind, mapID, x, y, items[1] and items[1].name)
+  local n, new = self:AddNode(kind, mapID, x, y, items[1] and items[1].name)
+  -- a spot first estimated from a minimap dot (HerbHelper): you stand on it
+  -- now, so keep the real position and log how far off the estimate was
+  if n and not new and n.minimap then
+    local w, h
+    if ns.Waypoints then w, h = ns.Waypoints.MapSize(mapID) end
+    if w then
+      self:Info("minimap estimate for %s was %.0f yards off", tostring(n.name),
+        math.sqrt(((n.x - x) * w) ^ 2 + ((n.y - y) * h) ^ 2))
+    end
+    n.mmX, n.mmY, n.x, n.y, n.minimap = n.x, n.y, x, y, nil
+  end
+  return n, new
 end
 
 -- What Outrider last knew about a node spot (requirement 2026-11-14: avoid trips
 -- to nodes another player already took). An addon can't see live nodes
--- from a distance (Find Herbs' yellow dots can't be read), so this remembers
+-- from a distance (a Find Herbs dot is read only when the mouse rests on it), so this remembers
 -- only what the player saw: "up" when its tooltip showed under the mouse,
 -- "picked" when he gathered it. Picked spots stay dimmed PICKED_FOR seconds;
 -- "up" is trusted for UP_FOR. Positions are where Gary stood, so a match is

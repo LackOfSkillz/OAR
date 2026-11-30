@@ -228,7 +228,8 @@ local function buildMethods(game)
   m.AddDoubleLine = function(self, l, r) self.__lines = self.__lines or {} table.insert(self.__lines, tostring(l) .. "	" .. tostring(r)) end
   m.ClearLines = function(self) self.__lines = {} end
   m.NumLines = function(self) return self.__lines and #self.__lines or 0 end
-  m.SetOwner = function(self) self.__lines = {} end
+  m.SetOwner = function(self, owner) self.__lines = {} self.__owner = owner end
+  m.GetOwner = function(self) return self.__owner end
   -- chat frame
   m.AddMessage = function(_, text) game.chat[#game.chat + 1] = text end
   return m
