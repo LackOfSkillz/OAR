@@ -519,3 +519,11 @@ Sources: Mobalytics Forever warrior guides (opener Battle Shout, Bloodrage, Char
 - **Fight:** Heroic Strike moved into the Rend sequence: `Rend,Heroic Strike,Charge` (one of each per target, then it waits on Charge). Shift on the Charge line queues Heroic Strike at will. Fight lost Battle Shout (Pull casts it, Strike has it on Alt) and its Battle Stance clause (Pull switches stance), to stay under 255.
 - Unverified in game: the Charge park; whether Bloodrage still blocks Charge on Forever.
 
+
+### Mage, Fight key rebuilt (2026-11-30)
+Sources read 2026-11-30: [Maxroll, Forever mage leveling](https://maxroll.gg/wow-forever/class-guides/mage-leveling-guide), [ConquestCapped, Forever Arcane rotation](https://conquestcapped.com/guides/wow-forever/wow-forever-arcane-mage-rotation/) (level 60; Nov 25 hotfix: Revelation's crit no longer lasts the whole Missiles channel). Icy Veins and Mobalytics refused the fetch; guides disagree on when Missile Barrage and Arcane Blast arrive, so every line is gated on the spell being in the spellbook.
+- Arcane: `/castsequence reset=15/target Arcane Blast,Arcane Blast,Arcane Blast,Arcane Wrath` then `/cast Arcane Blast` (Wrath at 3 stacks; the plain Blast casts while Wrath cools down; stacks last 18 s). Fire Blast on cooldown before it.
+- Fire: `/cast [mod:shift][nocombat] Pyroblast;[mod:ctrl] Combustion` (opener and Heating Up), Fire Blast, Fireball.
+- Frost: `/cast [mod:shift] Ice Lance;[mod:ctrl] Ice Barrier`, Frostbolt.
+- Arcane: `/cast [mod:shift] Arcane Missiles;[mod:ctrl] Arcane Power`.
+- A macro can't see procs or stacks: Shift is the player's call when the proc lights up. Buff lines (Arcane Intellect, armor) only while missing and outrank the extras when the macro is full (255).

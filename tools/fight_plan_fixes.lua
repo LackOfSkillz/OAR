@@ -489,12 +489,61 @@ local function warriorPull(list)
   for i, b in ipairs(out) do list[i] = b end
 end
 
+-- 8. Mage Fight key (Gary, 2026-11-30: "research the best rotations for mage,
+-- maximize damage and buffs", then "build them"). Sources: Maxroll's Forever
+-- mage leveling guide and ConquestCapped's Forever Arcane rotation (both
+-- read 2026-11-30). A macro can't see procs or stacks, so:
+--   Shift spends the proc you see light up: Arcane Missiles (Missile
+--     Barrage), Pyroblast (Heating Up; out of combat it is fire's opener),
+--     Ice Lance (Fingers of Frost or a frozen target).
+--   Ctrl: the big cooldown, Arcane Power or Combustion; frost: Ice Barrier.
+--   Fire Blast on its cooldown (arcane, fire).
+--   Arcane: Arcane Blast three times, then Arcane Wrath (guide: Wrath at 3-4
+--     stacks), round again; when Wrath is cooling down the sequence waits
+--     and the plain Arcane Blast line below casts instead.
+-- Lines naming no required spell are left out until the spell is learned.
+local function mage(specName, list)
+  local arcane, fire = specName == "arcane", specName == "fire"
+  for _, b in ipairs(list) do
+    local head, nuke, wrath = {}, nil, false
+    for _, sl in ipairs(b.slots) do
+      local l = sl.line or ""
+      if l == "/cast Arcane Wrath" then wrath = true
+      elseif sl.kind == "filler" then nuke = sl
+      else head[#head + 1] = sl end
+    end
+    local out = {}
+    -- a missing buff before the pull outranks the extras when the macro is full
+    for _, sl in ipairs(head) do if sl.kind == "buff" then sl.keep = 3 end out[#out + 1] = sl end
+    -- Shift and Ctrl share one line: the arcane key is near 255 characters
+    if arcane then
+      out[#out + 1] = S("/cast [mod:shift] Arcane Missiles;[mod:ctrl] Arcane Power", {}, "reactive", 4,
+        "Shift: Arcane Missiles when Missile Barrage lights up; Ctrl: Arcane Power with your next Arcane Blast (3 min)")
+    elseif fire then
+      out[#out + 1] = S("/cast [mod:shift][nocombat] Pyroblast;[mod:ctrl] Combustion", {}, "reactive", 4,
+        "Shift: Pyroblast when Heating Up is ready, and out of combat it opens the fight; Ctrl: Combustion")
+    else
+      out[#out + 1] = S("/cast [mod:shift] Ice Lance;[mod:ctrl] Ice Barrier", {}, "reactive", 4,
+        "Shift: Ice Lance on a frozen target or when Fingers of Frost lights up; Ctrl: Ice Barrier, a shield")
+    end
+    if arcane or fire then out[#out + 1] = S("/cast Fire Blast", {}, "cooldown", 5, "on its cooldown (instant)") end
+    if wrath then
+      out[#out + 1] = S("/castsequence reset=15/target Arcane Blast,Arcane Blast,Arcane Blast,Arcane Wrath", { "Arcane Blast", "Arcane Wrath" },
+        "filler", 2, "Arcane Blast three times (stacks), then Arcane Wrath; starts over on a new target or after 15 s (stacks fade at 18 s)")
+      out[#out + 1] = S("/cast Arcane Blast", { "Arcane Blast" }, "filler", 2, "while Arcane Wrath is cooling down")
+    elseif nuke then
+      out[#out + 1] = nuke
+    end
+    b.slots = out
+  end
+end
+
 return function(catalog)
   local n = 0
   for cls, c in pairs(catalog) do
     if type(c) == "table" and c.specs then
       for specName, spec in pairs(c.specs) do
-        for _, mode in pairs(spec) do
+        for modeName, mode in pairs(spec) do
           for key, list in pairs(mode.brackets or {}) do
             local r = resolve(list)
             for _, b in ipairs(r) do fixBracket(cls, key, b) end
@@ -502,6 +551,7 @@ return function(catalog)
             gated(cls, key, r)
             if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
             if cls == "WARRIOR" and key == "ranged" then warriorPull(r) end
+            if cls == "MAGE" and key == "ranged" and modeName == "pve" then mage(specName, r) end
             if cls == "WARRIOR" and key == "react" then
               for _, b in ipairs(r) do
                 local has = false

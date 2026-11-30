@@ -364,7 +364,7 @@ end
 local EXPLAIN = {}
 M.EXPLAIN = EXPLAIN
 for k, v in pairs({
-  MAGE = { ranged = "Ranged key: spam it. Frostbolt (or Fireball before you learn it).",
+  MAGE = { ranged = "Fight: spam it. Arcane: Blast x3 then Wrath; Fire: Pyroblast opener, Fire Blast, Fireball; Frost: Frostbolt. Shift: Missiles, Pyroblast or Ice Lance when it lights up. Ctrl: Arcane Power, Combustion or Ice Barrier.",
     melee = "Close key: when it reaches you. Frost Nova, Fire Blast, then Arcane Explosion." },
   PRIEST = { ranged = "Damage key: spam it. Shadow Word: Pain once, Mind Blast on cooldown, Smite between.",
     heal = "Heal key: heals who you point at, your friendly target, or you." },
