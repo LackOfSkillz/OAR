@@ -204,6 +204,28 @@ M.TRAINER_TITLES = {
   riding = { "riding trainer", "riding instructor" },
   ["weapon master"] = { "weapon master" }, ["pet trainer"] = { "pet trainer" },
 }
+-- The kind of training a (lower-case) title names, or nil ("junior herbalism trainer" -> "herbalism").
+function M.TitleProfession(title)
+  if type(title) ~= "string" or title == "" then return nil end
+  local best, bestLen
+  for what, words in pairs(M.TRAINER_TITLES) do
+    for _, w in ipairs(words) do
+      -- the longest match wins ("pet trainer" over nothing, "first aid trainer" over "trainer")
+      if title:find(w, 1, true) and (not bestLen or #w > bestLen) then best, bestLen = what, #w end
+    end
+  end
+  return best
+end
+M.CLASSES = { warrior = true, paladin = true, hunter = true, rogue = true, priest = true, shaman = true, mage = true,
+  warlock = true, druid = true }
+-- A saved "teaches <class>" that its title contradicts (bug 2026-12-02: profession
+-- trainers that teach only a rank were saved as the player's class). Read-only:
+-- the saved record is left as it is; the next visit corrects it.
+function M.RecordContradicted(taught, title)
+  if not M.CLASSES[tostring(taught)] then return false end
+  local t = tostring(title or ""):lower()
+  return M.TitleProfession(t) ~= nil and not M.TitleNamesClass(t, taught)
+end
 -- the highest rank a trainer teaches, from its title or a guide note
 -- (1 Apprentice 75, 2 Journeyman 150, 3 Expert 225, 4 Artisan 300); nil = not stated
 function M.TrainerRank(title, note)
@@ -242,6 +264,7 @@ function M.Fits(p, kind, ctx)
   if p.kind ~= ctx.want then return false end
   -- seen teaching at its trainer window: that's the truth, whatever the title says
   local taught = p.npcID and type(ns.db.global.teaches) == "table" and ns.db.global.teaches[p.npcID]
+  if taught and M.RecordContradicted(taught, p.title) then taught = nil end
   if taught and (ctx.cls or ctx.what) then
     if ctx.cls then return taught == ctx.cls end
     if taught ~= ctx.what then return false end
@@ -312,6 +335,26 @@ function M:Find(kind)
         faction = g.faction, note = g.note, guide = true }
       named[key(g.name, ctx.want)] = true
     end
+  end
+  -- trainers on this very map that don't fit, and why: the log then explains a
+  -- far-away answer (bug 2026-12-02: a herbalist in town, the arrow to Stormwind)
+  if ctx.want == "trainer" and (ctx.what or ctx.cls) then
+    local why = {}
+    for _, p in ipairs(candidates) do
+      if p.kind == "trainer" and p.mapID == mapID and #why < 6 then
+        local reason
+        local named = ctx.what and M.TitleProfession(tostring(p.title or ""):lower()) == ctx.what
+        local taught = p.npcID and type(ns.db.global.teaches) == "table" and ns.db.global.teaches[p.npcID]
+        if not M.Fits(p, kind, ctx) then
+          local r = ctx.rank and M.TrainerRank(p.title, p.note)
+          if taught and (named or taught == ctx.what) and not M.RecordContradicted(taught, p.title) then
+            reason = "recorded as teaching " .. tostring(taught)
+          elseif named and r and r < ctx.rank then reason = "teaches only to rank " .. r end
+        elseif named and p.faction and p.faction ~= faction then reason = "other faction" end
+        if reason then why[#why + 1] = string.format("%s (%s)", tostring(p.name), reason) end
+      end
+    end
+    if #why > 0 then self:Info("near %s: skipped here: %s", kind, table.concat(why, "; ")) end
   end
   local best, bestD
   local away = {} -- fits, but on another continent (an island start, say)

@@ -519,6 +519,18 @@
    "live_pending": "behaviour checked only statically; needs live-client confirmation"
   },
   {
+   "dataset": "teachesRevised",
+   "saved_path": "global.teaches[npcID]",
+   "retention_mechanism": "corrected trainer record (bug 2026-12-02: profession trainers saved as the player's class)",
+   "archive_destination": "global.archive.sets.teachesRevised",
+   "tests": [
+    "tests/spec/profextras_spec.lua :: a profession trainer that teaches only a rank is not saved as your class",
+    "tests/spec/archive_spec.lua :: every archive call in the addon is fail-safe and names its path (static contract)"
+   ],
+   "behaviour_tested": true,
+   "live_pending": "needs a live visit to a trainer whose record was wrong"
+  },
+  {
    "dataset": "macroPrevBodies",
    "saved_path": "settings.installed[name].prev",
    "retention_mechanism": "KEEP_PREV",

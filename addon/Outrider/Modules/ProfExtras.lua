@@ -41,34 +41,86 @@ local function call(name, ...)
   return unpack(r)
 end
 
+-- Profession names as trainers list them ("Apprentice Herbalism", "Herbalism").
+M.PROF_NAMES = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking", "Mining",
+  "Skinning", "Tailoring", "Cooking", "First Aid", "Fishing" }
+function M.ProfessionIn(text)
+  if type(text) ~= "string" then return nil end
+  for _, p in ipairs(M.PROF_NAMES) do if text:find(p, 1, true) then return p end end
+end
+
+-- Which kind of trainer this is (pure). Bug 2026-12-02: a trainer that only
+-- teaches the next rank ("Apprentice Herbalism") lists no skill requirement,
+-- so it was saved as the player's CLASS trainer (Eleyna Duskbreeze, Junior
+-- Herbalism Trainer, became "druid") and the herbalism arrow skipped her.
+-- Order: a service's skill requirement, a profession named in a service, the
+-- NPC's title, then the client's own flag; "class" only when nothing says
+-- profession. "profession" = a profession trainer of unknown kind.
+function M.TrainerKind(skills, names, title, tradeskill)
+  for _, s in ipairs(skills or {}) do if s ~= "" then return s end end
+  for _, n in ipairs(names or {}) do
+    local p = M.ProfessionIn(n)
+    if p then return p end
+  end
+  local t = tostring(title or ""):lower()
+  if t ~= "" and ns.Nearest and ns.Nearest.TitleProfession then
+    local what = ns.Nearest.TitleProfession(t)
+    if what then
+      for _, p in ipairs(M.PROF_NAMES) do if p:lower() == what then return p end end
+      return "profession"
+    end
+  end
+  if tradeskill then return "profession" end
+  return "class"
+end
+
 function M:ReadTrainer()
   local n = tonumber(readable(call("GetNumTrainerServices"))) or 0
   if n == 0 then return nil end
   local trainer = readable(C.Call("UnitName", "npc")) or "trainer"
-  local list, kind = {}, "class"
+  local list, skills, names = {}, {}, {}
+  local parse = ns.Spellbook and ns.Spellbook.ParseService
   for i = 1, math.min(n, 200) do
-    local name, rank, status = call("GetTrainerServiceInfo", i)
-    name, rank, status = readable(name), readable(rank), readable(status)
+    -- Forever returns name, status, rank; Classic name, rank, status
+    local name, rank, status
+    if parse then name, rank, status = parse(call("GetTrainerServiceInfo", i))
+    else
+      name, rank, status = call("GetTrainerServiceInfo", i)
+      name, rank, status = readable(name), readable(rank), readable(status)
+    end
+    if name then names[#names + 1] = name end
     if name and status ~= "header" then
       local skill, skillReq = call("GetTrainerServiceSkillReq", i)
       skill, skillReq = readable(skill), tonumber(readable(skillReq))
-      if skill and skill ~= "" then kind = skill end
+      if skill and skill ~= "" then skills[#skills + 1] = skill end
       list[#list + 1] = { name = name, rank = rank ~= "" and rank or nil, status = status,
         cost = tonumber(readable(call("GetTrainerServiceCost", i))) or 0,
         level = tonumber(readable(call("GetTrainerServiceLevelReq", i))) or 0, skill = skill, skillReq = skillReq }
     end
   end
+  local npcID = C.UnitNpcID and C.UnitNpcID("npc")
+  local d = ns.db.global.discovered
+  local seen = npcID and type(d) == "table" and type(d.npcs) == "table" and d.npcs[npcID]
+  local title = type(seen) == "table" and seen.title or nil
+  local kind = M.TrainerKind(skills, names, title, readable(C.Call("IsTradeskillTrainer")) == true)
   ns.db.char.trainers = ns.db.char.trainers or {}
   ns.db.char.trainers[kind] = { trainer = trainer, at = time(), list = list }
   -- what this NPC teaches, account-wide by npcID: the "take me there" buttons
   -- trust it over titles (observed 2026-11-21: Forever's fishing trainer is
-  -- "<Fisher>", not "Fishing Trainer")
-  local npcID = C.UnitNpcID and C.UnitNpcID("npc")
-  if npcID and #list > 0 then
+  -- "<Fisher>", not "Fishing Trainer"). An unknown profession is not recorded.
+  if npcID and #list > 0 and kind ~= "profession" then
     local what = kind == "class" and tostring(readable(C.Call("UnitClass", "player")) or ""):lower() or tostring(kind):lower()
     if what ~= "" then
-      ns.db.global.teaches = ns.KeepTable(ns.db.global.teaches, "ProfExtras:ns.db.global.teaches") or {}
-      ns.db.global.teaches[npcID] = what
+      local g = ns.db.global
+      g.teaches = ns.KeepTable(g.teaches, "ProfExtras:ns.db.global.teaches") or {}
+      local old = g.teaches[npcID]
+      -- a different earlier answer is archived before it is corrected (data preservation)
+      local keep = old == nil or old == what
+      if not keep and ns.Archive:Put("teachesRevised", { npcID = npcID, was = old, now = what }, { path = "global.teaches[npcID]", keys = { npcID = npcID } }) then
+        keep = true
+        self:Info("trainer %s: was recorded as teaching %s, now %s", trainer, tostring(old), what)
+      end
+      if keep then g.teaches[npcID] = what end
     end
   end
   self:Info("trainer %s (%s): %d entries", trainer, kind, #list)

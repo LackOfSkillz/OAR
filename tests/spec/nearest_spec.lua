@@ -246,4 +246,18 @@ T.describe("flight points from the client", function()
     T.eq(ns.Waypoints.current.title, "Thunder Bluff, Mulgore", "the Alliance one is skipped")
     T.eq(#ns.MapPins:PinsFor(1412), 1)
   end)
+  T.it("a saved class record its title contradicts is ignored (bug 2026-12-02)", function()
+    local _, ns = session()
+    local N = ns.Nearest
+    T.eq(N.TitleProfession("junior herbalism trainer"), "herbalism")
+    T.eq(N.TitleProfession("first aid trainer"), "first aid")
+    T.eq(N.TitleProfession("druid trainer"), nil)
+    ns.db.global.teaches = { [267335] = "druid", [3602] = "druid" }
+    local herb = { kind = "trainer", npcID = 267335, title = "Junior Herbalism Trainer" }
+    T.ok(N.Fits(herb, "trainer:herbalism", { want = "trainer", what = "herbalism", level = 20 }), "found as a herbalist again")
+    T.no(N.Fits(herb, "class_trainer", { want = "trainer", cls = "druid", level = 20 }), "and no longer as a druid trainer")
+    T.ok(N.Fits({ kind = "trainer", npcID = 3602, title = "Druid Trainer" }, "class_trainer", { want = "trainer", cls = "druid", level = 20 }),
+      "a record its title agrees with still counts")
+    T.no(N.RecordContradicted("herbalism", "Herbalist"), "a profession record is never second-guessed")
+  end)
 end)

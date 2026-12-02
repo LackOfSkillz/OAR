@@ -56,6 +56,33 @@ T.describe("profession extras", function()
     T.contains(game:chatText(), "Transmute: Arcanite")
   end)
 
+  T.it("a profession trainer that teaches only a rank is not saved as your class (bug 2026-12-02)", function()
+    -- a druid at Eleyna Duskbreeze, Junior Herbalism Trainer: one service,
+    -- "Apprentice Herbalism", no skill requirement; Forever's return order
+    local game = mock.new({ class = "DRUID", level = 20 })
+    game.trainer = { { "Apprentice Herbalism", "", "available", 5, 10 } }
+    game.units = game.units or {}
+    game.units.npc = { guid = "Creature-0-5250-0-777-267335-00000001", name = "Eleyna Duskbreeze" }
+    local ns = game:loadAddon()
+    game:login()
+    -- the wrong record an earlier version saved
+    ns.db.global.teaches = { [267335] = "druid" }
+    local kind = ns.ProfExtras:ReadTrainer()
+    T.eq(kind, "Herbalism")
+    T.eq(ns.db.global.teaches[267335], "herbalism", "corrected")
+    local kept = ns.Archive:Rows("teachesRevised")
+    T.eq(#kept, 1, "the old answer is archived, not lost")
+    T.eq(kept[1].row.was, "druid")
+    T.eq(ns.db.char.trainers.class, nil, "the class training list is not overwritten")
+    -- the pure rule: title, then the client's flag, then class
+    local K = ns.ProfExtras.TrainerKind
+    T.eq(K({}, { "Rank 2" }, "Junior Herbalism Trainer", false), "Herbalism")
+    T.eq(K({}, {}, "Weapon Master", false), "profession", "a non-craft trainer is not your class either")
+    T.eq(K({}, {}, nil, true), "profession")
+    T.eq(K({}, { "Moonfire" }, "Druid Trainer", false), "class")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
   T.it("the Professions page builds with the new sections", function()
     local game, ns, M = start()
     M:ReadTrainer()
