@@ -109,6 +109,72 @@ T.describe("zone levels", function()
     T.eq(#ns.Errors.list, 0)
   end)
 
+  T.it("labels never sit on top of each other (bug 2026-12-01, Eastern Kingdoms)", function()
+    local _, ns = session(15)
+    local Z = ns.ZoneLevels
+    local function box(it, s)
+      local w, h = s.compact and it.cw or it.w, s.compact and it.ch or it.h
+      return s.x - w / 2, s.x + w / 2, s.y - h / 2, s.y + h / 2
+    end
+    local function clash(items, spots)
+      for i = 1, #items do for j = i + 1, #items do
+        local a1, a2, a3, a4 = box(items[i], spots[i])
+        local b1, b2, b3, b4 = box(items[j], spots[j])
+        if a1 < b2 and b1 < a2 and a3 < b4 and b3 < a4 then return i, j end
+      end end
+    end
+    -- three zones whose middles nearly meet, each a roomy 300 x 200 box
+    local items = {
+      { x = 500, y = 500, w = 160, h = 38, cw = 120, ch = 16, size = 3, rect = { 350, 650, 400, 600 } },
+      { x = 510, y = 505, w = 170, h = 38, cw = 130, ch = 16, size = 2, rect = { 360, 660, 405, 605 } },
+      { x = 495, y = 515, w = 150, h = 38, cw = 110, ch = 16, size = 1, rect = { 345, 645, 415, 615 } },
+    }
+    local spots = Z.Layout(items)
+    T.eq(clash(items, spots), nil, "no two labels overlap")
+    T.eq(spots[1].x, 500, "the biggest zone keeps its middle")
+    T.eq(spots[1].y, 500)
+    for i, s in ipairs(spots) do
+      local r = items[i].rect
+      T.ok(s.x >= r[1] and s.x <= r[2] and s.y >= r[3] and s.y <= r[4], "label " .. i .. " stays inside its zone")
+    end
+    -- a zone too small for its full label gets the one-line form
+    local tight = {
+      { x = 100, y = 100, w = 160, h = 38, cw = 120, ch = 16, size = 2, rect = { 20, 180, 60, 140 } },
+      { x = 100, y = 130, w = 160, h = 38, cw = 120, ch = 16, size = 1, rect = { 40, 160, 105, 140 } },
+    }
+    local ts = Z.Layout(tight)
+    T.no(ts[1].compact)
+    T.ok(ts[2].compact, "the small zone shows name and range on one line")
+    T.eq(clash(tight, ts), nil)
+    -- no room at all: still drawn (never hidden), compact, where it overlaps least
+    local jam = { { x = 0, y = 0, w = 100, h = 38, size = 2, rect = { -1, 1, -1, 1 } },
+      { x = 0, y = 0, w = 100, h = 38, cw = 60, ch = 16, size = 1, rect = { -1, 1, -1, 1 } } }
+    local js = Z.Layout(jam)
+    T.eq(#js, 2)
+    T.ok(js[2].compact)
+  end)
+
+  T.it("zones that share a middle on the map are drawn apart", function()
+    local game, ns = session(15)
+    local Z = ns.ZoneLevels
+    -- Midmoor and a neighbour with almost the same middle
+    game.maps[107] = { name = "Midmarsh", parent = 10, mapType = 3, rect = { 0.41, 0.61, 0.42, 0.62 } }
+    game.env.Outrider_DataMobs.maps[107] = { { 40, "Croc", 20, 22 }, { 41, "Frog", 21, 23 }, { 42, "Hag", 22, 24 } }
+    ns.Finder.mobs = nil
+    Z.cache = {}
+    game.mapShownID = 10
+    Z:Refresh()
+    T.eq(#Z.used, 4, "every zone still gets its label")
+    local at = {}
+    for _, f in ipairs(Z.used) do
+      local _, _, _, x, y = f:GetPoint(1)
+      at[f.data.name] = { x, y }
+    end
+    T.ok(at.Midmoor and at.Midmarsh, "both drawn")
+    T.ok(at.Midmoor[1] ~= at.Midmarsh[1] or at.Midmoor[2] ~= at.Midmarsh[2], "not on the same spot")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
   T.it("a world that is its own continent with no zones (Zephras Isle) is labelled like a zone", function()
     local game, ns = session(10)
     game.maps[2521] = { name = "Isle", mapType = 2 }

@@ -180,10 +180,11 @@ function M:Labels(mapID)
   if type(info) ~= "table" then return {} end
   local level = C.Call("UnitLevel", "player") or 1
   local out = {}
-  local function add(id, name, x, y)
+  local function add(id, name, x, y, rect)
     local lo, hi, source = self:Range(id)
     if lo then
-      out[#out + 1] = { mapID = id, name = name, lo = lo, hi = hi, source = source, x = x, y = y, color = M.Color(lo, hi, level) }
+      out[#out + 1] = { mapID = id, name = name, lo = lo, hi = hi, source = source, x = x, y = y, color = M.Color(lo, hi, level),
+        rect = rect, size = rect and (rect[2] - rect[1]) * (rect[4] - rect[3]) or nil }
     end
   end
   local function asZone()
@@ -204,7 +205,7 @@ function M:Labels(mapID)
         and not M.CITIES[k.name or kid.name or ""] then
         local x1, x2, y1, y2 = C.Call("C_Map.GetMapRectOnMap", kid.mapID, mapID)
         if type(x1) == "number" and type(y1) == "number" and x2 and y2 and x2 > x1 then
-          add(kid.mapID, k.name or kid.name, (x1 + x2) / 2, (y1 + y2) / 2)
+          add(kid.mapID, k.name or kid.name, (x1 + x2) / 2, (y1 + y2) / 2, { x1, x2, y1, y2 })
         end
       end
     end
@@ -219,6 +220,77 @@ function M:Text(l)
   local range = l.lo == l.hi and tostring(l.lo) or string.format("%d-%d", l.lo, l.hi)
   if l.area then return range end
   return string.format("%s\n%s", tostring(l.name), range)
+end
+
+-- Where each label goes so none covers another (pure). Bug 2026-12-01: on
+-- Eastern Kingdoms the names sat on top of each other (Searing Gorge, Badlands,
+-- Burning Steppes, Redridge, Riverglades). items = { x, y, w, h, cw, ch, rect,
+-- size } in the labels' own units, y down; rect = { x1, x2, y1, y2 } the zone.
+-- Bigger zones are placed first. A label that would overlap tries nearby spots
+-- inside its zone; then its compact form (cw x ch, one smaller line); failing
+-- that, the compact spot that overlaps least. A label is never hidden.
+-- Returns { x, y, compact } per item.
+M.NUDGE = { { 0, 0 }, { 0, -0.6 }, { 0, 0.6 }, { -0.4, 0 }, { 0.4, 0 }, { 0, -1.1 }, { 0, 1.1 },
+  { -0.4, -0.6 }, { 0.4, -0.6 }, { -0.4, 0.6 }, { 0.4, 0.6 }, { 0, -1.6 }, { 0, 1.6 } }
+M.PAD = 2
+function M.Layout(items)
+  local order = {}
+  for i = 1, #items do order[i] = i end
+  table.sort(order, function(a, b)
+    local sa, sb = items[a].size or 0, items[b].size or 0
+    if sa ~= sb then return sa > sb end
+    return a < b
+  end)
+  local placed, out = {}, {}
+  local function overlap(x, y, w, h)
+    local total = 0
+    for _, p in ipairs(placed) do
+      local ox = math.min(x + w / 2, p.x + p.w / 2) - math.max(x - w / 2, p.x - p.w / 2) + M.PAD
+      local oy = math.min(y + h / 2, p.y + p.h / 2) - math.max(y - h / 2, p.y - p.h / 2) + M.PAD
+      if ox > 0 and oy > 0 then total = total + ox * oy end
+    end
+    return total
+  end
+  local function inside(it, x, y)
+    local r = it.rect
+    return not r or (x >= r[1] and x <= r[2] and y >= r[3] and y <= r[4])
+  end
+  local function try(it, w, h)
+    for _, d in ipairs(M.NUDGE) do
+      local x, y = it.x + d[1] * w, it.y + d[2] * h
+      if inside(it, x, y) and overlap(x, y, w, h) == 0 then return x, y end
+    end
+  end
+  for _, i in ipairs(order) do
+    local it = items[i]
+    local w, h, compact = it.w, it.h, false
+    local x, y = try(it, w, h)
+    if not x and it.cw then
+      w, h, compact = it.cw, it.ch, true
+      x, y = try(it, w, h)
+    end
+    if not x then
+      local best
+      for _, d in ipairs(M.NUDGE) do
+        local cx, cy = it.x + d[1] * w, it.y + d[2] * h
+        if inside(it, cx, cy) then
+          local o = overlap(cx, cy, w, h)
+          if not best or o < best then best, x, y = o, cx, cy end
+        end
+      end
+      x, y = x or it.x, y or it.y
+    end
+    placed[#placed + 1] = { x = x, y = y, w = w, h = h }
+    out[i] = { x = x, y = y, compact = compact }
+  end
+  return out
+end
+
+-- width of a font string's text, or an estimate where the client can't say
+local function textWidth(fs, text, px)
+  local w = fs.GetStringWidth and fs:GetStringWidth()
+  if type(w) == "number" and w > 0 then return w end
+  return #tostring(text or "") * (px or 9) * 0.6
 end
 
 local function label(self, canvas, i)
@@ -287,24 +359,50 @@ function M:Refresh()
     end
   end
   self.top = top
-  for i, l in ipairs(self:Labels(mapID)) do
+  local labels, items, frames = self:Labels(mapID), {}, {}
+  local function font(fs, obj) if fs.SetFontObject then fs:SetFontObject(obj) end end
+  for i, l in ipairs(labels) do
     local f = label(self, canvas, i)
+    frames[i] = f
     f:SetFrameLevel(top)
     f.data = l
-    -- a size up (owner request 2026-11-16: slightly bigger, easier to see)
-    if f.text.SetFontObject then f.text:SetFontObject(l.area and "GameFontNormal" or "GameFontNormalLarge") end
-    if f.range.SetFontObject then f.range:SetFontObject("GameFontNormalLarge") end
-    f:SetSize(l.area and 70 or 260, l.area and 20 or 40)
     local range = l.lo == l.hi and tostring(l.lo) or string.format("%d-%d", l.lo, l.hi)
-    -- an area shows its range alone; a zone its name, then the range under it
+    l.rangeText = range
+    -- compact form, measured first: name and range on one smaller line
+    local cw, ch
+    if not l.area then
+      font(f.text, "GameFontNormal")
+      local one = tostring(l.name) .. " " .. range
+      f.text:SetText(one)
+      cw, ch = textWidth(f.text, one, 13) + 6, 16
+    end
+    -- full form: a size up (owner request 2026-11-16: slightly bigger, easier to see)
+    font(f.text, l.area and "GameFontNormal" or "GameFontNormalLarge")
+    font(f.range, "GameFontNormalLarge")
     f.text:SetText(l.area and range or tostring(l.name))
     f.range:SetText(l.area and "" or range)
-    f.range:SetShown(not l.area)
+    local fw = math.max(textWidth(f.text, l.area and range or l.name, l.area and 13 or 17), l.area and 0 or textWidth(f.range, range, 17))
+    local r = l.rect
+    items[i] = { x = l.x * w * scale, y = l.y * h * scale, w = fw + 6, h = l.area and 18 or 38, cw = cw, ch = ch, size = l.size,
+      rect = r and { r[1] * w * scale, r[2] * w * scale, r[3] * h * scale, r[4] * h * scale } or nil }
+  end
+  local spots = M.Layout(items)
+  for i, l in ipairs(labels) do
+    local f, s = frames[i], spots[i]
+    l.compact = s.compact
+    if s.compact then
+      font(f.text, "GameFontNormal")
+      f.text:SetText(tostring(l.name) .. " " .. l.rangeText)
+      f.range:SetText("")
+    end
+    f.range:SetShown(not l.area and not s.compact)
+    f:SetSize(s.compact and items[i].cw or items[i].w, s.compact and items[i].ch or items[i].h)
+    f.text:SetWidth(s.compact and items[i].cw or items[i].w)
     f.text:SetTextColor(ns.Theme:Color(l.color))
     f.range:SetTextColor(ns.Theme:Color(l.color))
     f:SetScale(1 / scale)
     f:ClearAllPoints()
-    f:SetPoint("CENTER", canvas, "TOPLEFT", l.x * w * scale, -l.y * h * scale)
+    f:SetPoint("CENTER", canvas, "TOPLEFT", s.x, -s.y)
     f:Show()
     self.used[#self.used + 1] = f
   end
@@ -318,11 +416,14 @@ function M:Refresh()
     for i, f in ipairs(self.used) do
       if i > 8 then break end
       local l = f.data
-      where[#where + 1] = string.format("%s %.2f,%.2f%s", (self:Text(l):gsub("\n", " ")), l.x, l.y, f:IsShown() and "" or " hidden")
+      where[#where + 1] = string.format("%s %.2f,%.2f%s%s", (self:Text(l):gsub("\n", " ")), l.x, l.y,
+        l.compact and " compact" or "", f:IsShown() and "" or " hidden")
     end
+    local nCompact = 0
+    for _, f in ipairs(self.used) do if f.data and f.data.compact then nCompact = nCompact + 1 end end
     local mobs = ns.Finder and ns.Finder:Mobs()
-    self:Info("zone levels on map %d (type %s): %d labels at frame level %d, canvas %.0fx%.0f scale %.2f, creature pack %s (%d rows here): %s",
-      mapID, tostring(type(info) == "table" and info.mapType), #self.used, self.top or 0, w or 0, h or 0, scale or 0,
+    self:Info("zone levels on map %d (type %s): %d labels (%d on one line to fit) at frame level %d, canvas %.0fx%.0f scale %.2f, creature pack %s (%d rows here): %s",
+      mapID, tostring(type(info) == "table" and info.mapType), #self.used, nCompact, self.top or 0, w or 0, h or 0, scale or 0,
       mobs and "loaded" or "missing", mobs and mobs[mapID] and #mobs[mapID] or 0, table.concat(where, "; "))
   end
 end
