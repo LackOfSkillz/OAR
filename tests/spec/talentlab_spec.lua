@@ -340,4 +340,83 @@ T.describe("talent totals count each rank once", function()
     for _, l in ipairs(ns.Log:Tail(40)) do log = log .. ns.Log:FormatLine(l) .. "\n" end
     T.contains(log, "talent text Moonglow (3/3)")
   end)
+  T.it("Forever's hunter tree with stray positions draws every talent in three trees (bug 2026-12-02)", function()
+    -- positions exactly as the client reported them (log, 2026-12-02), strays included:
+    -- Lightning Reflexes x 102800 y 5740, Improved Serpent Sting y 39300
+    local function n(id, name, sub, x, y, max) return { id = id, name = name, sub = sub, x = x, y = y, max = max, rank = 0, open = true, spell = id } end
+    local game = mock.new({ class = "HUNTER", level = 21 })
+    game.traits = { { treeID = 1091, unspent = 0, nodes = {
+    n(104960, "Deadly Aspects", nil, 1620, 2130, 5),
+    n(104961, "Bestial Wrath", nil, 1620, 5730, 1),
+    n(104962, "Frenzy", nil, 2220, 5130, 5),
+    n(104963, "Bestial Discipline", nil, 2820, 4530, 2),
+    n(104964, "Intimidation", nil, 1620, 4530, 1),
+    n(104965, "Spirit Bond", nil, 1020, 4530, 2),
+    n(104966, "Summon Hawk", nil, 2820, 3930, 1),
+    n(104967, "Ferocity", nil, 2220, 3930, 5),
+    n(104968, "Improved Mend Pet", nil, 1020, 3930, 2),
+    n(104969, "Unleashed Fury", nil, 2220, 3330, 5),
+    n(104970, "Bestial Swiftness", nil, 1620, 3330, 1),
+    n(104972, "Improved Revive Pet", nil, 2220, 2730, 2),
+    n(104973, "Pathfinding", nil, 1020, 3330, 2),
+    n(104974, "Improved Aspect of the Monkey", nil, 1620, 2730, 3),
+    n(104975, "Focused Fire", nil, 1020, 2730, 2),
+    n(104976, "Endurance Training", nil, 2220, 2130, 5),
+    n(104981, "Strider Kick", nil, 10880, 4530, 1),
+    n(104982, "Lightning Reflexes", nil, 102800, 5740, 5),
+    n(104983, "Resourcefulness", nil, 9080, 4530, 2),
+    n(104984, "Lacerating Strikes", nil, 9680, 5730, 1),
+    n(104985, "Expose Prey", nil, 9680, 4530, 2),
+    n(104986, "Deterrence", nil, 10280, 3330, 1),
+    n(104987, "Surefooted", nil, 9680, 3330, 3),
+    n(104988, "Survival Tactics", nil, 9080, 3930, 2),
+    n(104989, "Counterattack", nil, 10280, 3930, 1),
+    n(104990, "Improved Wing Clip", nil, 10880, 2730, 3),
+    n(104991, "Clever Traps", nil, 9080, 3330, 2),
+    n(104992, "Survivalist", nil, 10280, 2730, 5),
+    n(104993, "Savage Strikes", nil, 9680, 2730, 2),
+    n(104994, "Entrapment", nil, 9080, 2730, 5),
+    n(104995, "Deflection", nil, 10280, 2130, 5),
+    n(104996, "Improved Tracking", nil, 9680, 2130, 5),
+    n(104997, "Sniper Shot", nil, 5620, 5730, 1),
+    n(104998, "Ranged Weapon Specialization", nil, 6220, 5130, 5),
+    n(104999, "Rapid Recuperation", nil, 5020, 4530, 2),
+    n(105000, "Scatter Shot", nil, 6820, 4530, 1),
+    n(105001, "Barrage", nil, 6220, 4530, 3),
+    n(105002, "Mortal Shots", nil, 6220, 3930, 5),
+    n(105003, "Improved Serpent Sting", nil, 6820, 39300, 5),
+    n(105004, "Trueshot Aura", nil, 5620, 3930, 1),
+    n(105005, "Rapid Killing", nil, 5020, 3330, 2),
+    n(105006, "Improved Arcane Shot", nil, 5620, 3330, 5),
+    n(105007, "Lone Wolf", nil, 6820, 3330, 1),
+    n(105008, "Careful Aim", nil, 6220, 2730, 5),
+    n(105009, "Efficiency", nil, 5620, 2730, 5),
+    n(105011, "Lethal Attacks", nil, 6220, 2130, 5),
+    n(105012, "Improved Concussive Shot", nil, 5620, 2130, 5),
+    n(105013, "Hawk Eye", nil, 5020, 2130, 3),
+    n(110859, "Lightning Reflexes", nil, 10280, 5130, 5),
+    n(110860, "Survivalist's Discipline", nil, 10280, 4530, 2),
+    n(110861, "Predator's Edge", nil, 9680, 3930, 5),
+    n(110870, "Improved Stings", nil, 5020, 2730, 3),
+    } } }
+    local ns = game:loadAddon()
+    game:login()
+    ns.Modules:SetEnabled("AutoCheck", false)
+    local L = ns.TalentLab
+    local model = L:Load()
+    T.eq(#model.trees, 3, "three trees, no Tree 4")
+    local count, maxTier = 0, 0
+    for _, tree in ipairs(model.trees) do
+      count = count + #tree.talents
+      for _, t in ipairs(tree.talents) do if t.tier > maxTier then maxTier = t.tier end end
+    end
+    T.eq(count, 52, "every talent placed")
+    T.eq(maxTier, 7, "seven rows, as the game draws them")
+    T.eq(model.byName["Bestial Wrath"].tier, 7)
+    T.eq(model.byName["Improved Serpent Sting"].tier, 4, "the stray row repaired")
+    T.eq(model.byName["Improved Serpent Sting"].tree, model.byName["Mortal Shots"].tree)
+    T.eq(model.byNode[104982].tree, model.byName["Deterrence"].tree, "the stray Lightning Reflexes sits in Survival")
+    T.eq(model.byNode[104982].tier, 7)
+    T.eq(L.Step({ 2130, 2730, 3330, 5730, 5740 }), 600, "a 10-unit wobble is not a row")
+  end)
 end)

@@ -77,11 +77,64 @@ function M.Hash(text)
 end
 
 -- The trees as Outrider draws them, from Talents:Read():
+-- The grid step of a sorted list of distinct positions (pure): the smallest gap
+-- that is at least half the median gap. Bug 2026-12-02: Forever puts hunter
+-- Lightning Reflexes at y 5740 beside a row at 5730; the smallest gap (10) was
+-- taken as the row height and every talent below the top row fell off the page.
+function M.Step(vals)
+  local gaps = {}
+  for i = 2, #vals do local d = vals[i] - vals[i - 1] if d > 0 then gaps[#gaps + 1] = d end end
+  if #gaps == 0 then return nil end
+  local sorted = {}
+  for i, d in ipairs(gaps) do sorted[i] = d end
+  table.sort(sorted)
+  local median = sorted[math.floor((#sorted + 1) / 2)]
+  for _, d in ipairs(sorted) do if d >= median / 2 then return d end end
+  return median
+end
+
+-- Positions about ten times too big (Forever, 2026-12-02: Lightning Reflexes at
+-- x 102800 for 10280, Improved Serpent Sting at y 39300 for 3930) are divided
+-- by ten when that lands among the others. Returns copies; the client's
+-- state is not changed. Pure.
+function M.CleanPositions(list)
+  local out, fixed = {}, {}
+  for _, field in ipairs({ "x", "y" }) do
+    local vals = {}
+    for _, e in ipairs(list) do if type(e[field]) == "number" then vals[#vals + 1] = e[field] end end
+    table.sort(vals)
+    local median = vals[math.floor((#vals + 1) / 2)]
+    if median and median > 0 then
+      for i, e in ipairs(list) do
+        out[i] = out[i] or setmetatable({}, { __index = e })
+        local v = e[field]
+        if type(v) == "number" and v > median * 4 and v / 10 <= vals[#vals] and v / 10 >= vals[1] then
+          out[i][field] = v / 10
+          fixed[#fixed + 1] = string.format("%s %s %d->%d", tostring(e.name), field, v, v / 10)
+        end
+      end
+    end
+  end
+  for i, e in ipairs(list) do out[i] = out[i] or e end
+  return out, fixed
+end
+
 -- { class, trees = { { name, talents = { t } } }, byNode, byName, checksum }
 -- t = { node, name, tree, tier, column, max, icon, spell, req = { node, ... }, rank }
 function M.Model(state, class)
   if type(state) ~= "table" or type(state.tabs) ~= "table" then return nil end
   class = class or (ns.PlayerClass and ns.PlayerClass())
+  -- one wide tree (Forever): repair stray positions before splitting it
+  if #state.tabs == 1 and type(state.tabs[1].talents) == "table" then
+    local clean, fixed = M.CleanPositions(state.tabs[1].talents)
+    if #fixed > 0 then
+      state = { config = state.config, tabs = { setmetatable({ talents = clean }, { __index = state.tabs[1] }) } }
+      if not M.fixedLogged then
+        M.fixedLogged = true
+        if ns.Log then ns.Log:Info("talentlab", "talent positions repaired: %s", table.concat(fixed, "; ")) end
+      end
+    end
+  end
   -- one tree holding the class's three trees as sub-trees: split them
   local groups = {}
   local tabs = state.tabs
@@ -107,8 +160,7 @@ function M.Model(state, class)
     local xs, seen = {}, {}
     for _, e in ipairs(tabs[1].talents) do if e.x and not seen[e.x] then seen[e.x] = true xs[#xs + 1] = e.x end end
     table.sort(xs)
-    local step
-    for i = 2, #xs do local d = xs[i] - xs[i - 1] if d > 0 and (not step or d < step) then step = d end end
+    local step = M.Step(xs)
     if step then
       local cut, clusters = {}, 1
       for i = 2, #xs do if xs[i] - xs[i - 1] > step * 1.5 then clusters = clusters + 1 end cut[xs[i]] = clusters end
@@ -137,9 +189,7 @@ function M.Model(state, class)
       for _, e in ipairs(grp.talents) do local v = e[field] if v and not seen[v] then seen[v] = true vals[#vals + 1] = v end end
     end
     table.sort(vals)
-    local step
-    for i = 2, #vals do local d = vals[i] - vals[i - 1] if d > 0 and (not step or d < step) then step = d end end
-    return vals[1], step
+    return vals[1], M.Step(vals)
   end
   local minY, stepY = grid(groups, "y")
   for g, grp in ipairs(groups) do
