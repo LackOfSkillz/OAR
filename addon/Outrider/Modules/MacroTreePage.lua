@@ -293,9 +293,16 @@ ns.Hub:AddTab("macros", "Macros", function(p)
       else
         local lib = ns.MacroLibrary
         local st = lib:State(it.key.entry)
-        if st ~= "installed" then ok, why = lib:Install(it.key.entry) else ok = true end
+        local theirs
+        if st ~= "installed" then ok, why, theirs = lib:Install(it.key.entry) else ok = true end
         -- your own edits stay, but the drag still works with the macro as it is
         if not ok and st == "changed" then ok, why = true, nil end
+        -- a macro of the same name Outrider has no record of: drag that one,
+        -- untouched, and say how to get Outrider's (it never overwrites yours)
+        if not ok and theirs then
+          ok, why = true, "On your cursor: your own macro called " .. it.key.entry.name .. ", left as it is. For Outrider's, delete or rename yours in /macro, then drag again."
+        end
+        if not ok then T:Info("drag %s refused: %s", it.key.entry.name, tostring(why)) end
         if ok then
           local index = C.Call("GetMacroIndexByName", it.key.entry.name) or 0
           if index > 0 then C.Call("PickupMacro", index) else ok, why = false, "the macro wasn't found" end

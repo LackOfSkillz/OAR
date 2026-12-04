@@ -298,9 +298,14 @@ function T:PickUp(it)
   end
   local st = lib:State(entry)
   if st ~= "installed" then
-    local ok, why = lib:Install(entry)
+    local ok, why, theirs = lib:Install(entry)
     -- your own edits stay, but the drag still works: pick up the macro as it is
     local have = C.Call("GetMacroIndexByName", entry.name) or 0
+    if not ok and theirs and have > 0 then
+      C.Call("PickupMacro", have)
+      return true, "On your cursor: your own macro called " .. entry.name .. ", left as it is. For Outrider's, delete or rename yours in /macro, then drag again."
+    end
+    if not ok then self:Info("drag %s refused: %s", tostring(entry.name), tostring(why)) end
     if not ok and st == "changed" and have > 0 then
       C.Call("PickupMacro", have)
       return true, "On your cursor as you edited it (Outrider leaves your changes alone): click an action bar slot."

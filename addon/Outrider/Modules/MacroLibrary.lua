@@ -156,7 +156,16 @@ function M:State(entry)
   local rec = self:Settings().installed[entry.name]
   if rec then
     local index = C.Call("GetMacroIndexByName", entry.name) or 0
-    if index == 0 then self:Settings().installed[entry.name] = nil
+    if index == 0 then
+      -- Gone: forget it only when the game has shown its macros. Early at
+      -- login the list is still empty, and forgetting then made Outrider
+      -- treat its own Fight, Strike and Pet as the player's: no updates,
+      -- no drag (bug 2026-12-04, Khreos kept only "Attack" on record).
+      local acct, char = C.Call("GetNumMacros")
+      if (tonumber(C.Readable(acct)) or 0) + (tonumber(C.Readable(char)) or 0) > 0 then
+        self:Info("macro %s was deleted in the game: Outrider forgets it", entry.name)
+        self:Settings().installed[entry.name] = nil
+      end
     else
       local _, _, body = C.Call("GetMacroInfo", index)
       local want = M.Final((E.Fill(entry.body, self:Values())))
@@ -212,8 +221,17 @@ function M:Install(entry, force)
   local installed = self:Settings().installed
   local index = C.Call("GetMacroIndexByName", entry.name) or 0
   if index > 0 and not installed[entry.name] then
-    -- Even a force flag must not overwrite a same-named player macro.
-    return false, "you already have a macro called " .. entry.name .. " that Outrider didn't make"
+    local _, _, current = C.Call("GetMacroInfo", index)
+    current = C.Readable(current)
+    -- Outrider's own text that lost its record (the login bug above): every
+    -- line is one Outrider writes for it now. Taken back; anything else is
+    -- the player's, and even a force flag must not overwrite it.
+    if entry.dynamic and M.Wrote({ body = body }, current, body) then
+      installed[entry.name] = { id = entry.id, body = current, t = time(), prev = {} }
+      self:Info("macro %s: Outrider's own text, record restored", entry.name)
+    else
+      return false, "you already have a macro called " .. entry.name .. " that Outrider didn't make", "theirs"
+    end
   end
   local perChar = entry.scope ~= "account"
   if index > 0 then
