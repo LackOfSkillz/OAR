@@ -11,7 +11,7 @@ Fill this in during P0-08 from `tools/read-logs.ps1 -Section probe`, and keep it
 | Interface (GetBuildInfo 4) | 16001 (matches the TOC) | 2026-11-11 |
 | WOW_PROJECT_ID | 18 (build date Nov 9 2026) | 2026-11-11 |
 | Client folder | `_forever_` | 2026-11-11 |
-| MAX_ACCOUNT_MACROS / MAX_CHARACTER_MACROS | | |
+| MAX_ACCOUNT_MACROS / MAX_CHARACTER_MACROS | nil at login (probe 2026-11-30) | Defined only once Blizzard_MacroUI loads. Outrider no longer guesses 18: CreateMacro decides (fixed 2026-12-04, macros past 18 could not be dragged) |
 
 ## SavedVariables round trip (P0-07)
 

@@ -86,7 +86,7 @@ ns.Hub:AddTab("macros", "Macros", function(p)
   p.detail = d
   p.pvp:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, 26)
   p.pve:SetPoint("RIGHT", p.pvp, "LEFT", -6, 0)
-  -- character macro slots: a character holds 18
+  -- character macro slots (the limit shows once the client defines it)
   p.slots = UI.Text(p, "small", "muted")
   p.slots:SetPoint("RIGHT", p.pve, "LEFT", -12, 0)
   -- before 10 talent points: pick the build you're heading for
@@ -374,7 +374,8 @@ ns.Hub:AddTab("macros", "Macros", function(p)
     local spec = FP and FP.enabled and FP:Spec() or "levelling"
     local specName = FP and FP.SPEC_NAMES and FP.SPEC_NAMES[spec] or spec
     local used, max = T.Slots()
-    self.slots:SetText(string.format("%s%d / %d character macros|r", used >= max and "|cffff6060" or "|cff8f96a6", used, max))
+    self.slots:SetText(max and string.format("%s%d / %d character macros|r", used >= max and "|cffff6060" or "|cff8f96a6", used, max)
+      or string.format("|cff8f96a6%d character macros|r", used))
     -- the build menu, while talents don't decide yet
     local plan = T.Plan()
     local opts = { { "levelling", "Levelling (no build yet)" } }

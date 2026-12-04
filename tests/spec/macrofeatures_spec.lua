@@ -62,7 +62,7 @@ T.describe("macro features", function()
     local game, ns = char("ROGUE", 6, { "Sinister Strike", "Stealth" })
     local MT = ns.MacroTree
     local used, max = MT.Slots()
-    T.eq(used, 0) T.eq(max, 18)
+    T.eq(used, 0) T.eq(max, nil, "unknown until the client defines it")
     MT.baseline = MT:UnlockedIds()
     game.spells[#game.spells + 1] = { name = "Gouge", id = 900 }
     ns.Spellbook:Scan()
@@ -129,5 +129,33 @@ T.describe("macro features", function()
     ids = {}
     for _, it in ipairs(ns.MacroTree:Items("pve")) do ids[it.id] = true end
     T.ok(ids["all-disenchant"], "an enchanter sees Disenchant")
+  end)
+  -- bug 2026-12-04: "I can drag some but not all" (hunter). The client
+  -- defines MAX_CHARACTER_MACROS only after its macro window loads; Outrider
+  -- guessed 18 and refused the 19th macro the game had room for.
+  T.it("a 19th character macro: the game decides, not a guessed 18", function()
+    local mine = {}
+    for i = 1, 18 do mine[i] = { name = "Mine" .. i, icon = "x", body = "/say " .. i, perChar = true } end
+    local game, ns = char("ROGUE", 6, { "Sinister Strike", "Stealth" }, { macros = mine })
+    local ok, why = ns.MacroLibrary:Install({ id = "t", name = "Nineteen", class = "ROGUE", body = "/cast Sinister Strike", scope = "char" })
+    T.ok(ok, tostring(why))
+    T.eq(#game.macros, 19)
+    -- full for real: the game refuses and the page says what to do
+    for i = 20, 30 do game.macros[i] = { name = "Mine" .. i, icon = "x", body = "/say " .. i, perChar = true } end
+    local ok2, why2 = ns.MacroLibrary:Install({ id = "u", name = "ThirtyOne", class = "ROGUE", body = "/cast Stealth", scope = "char" })
+    T.ok(not ok2)
+    T.contains(why2, "no free character macro slot (30 used)")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
+  T.it("when the client does define the limit, it is used", function()
+    local mine = {}
+    for i = 1, 18 do mine[i] = { name = "Mine" .. i, icon = "x", body = "/say " .. i, perChar = true } end
+    local _, ns = char("ROGUE", 6, { "Sinister Strike" }, { macros = mine, macroLimits = { 120, 18 } })
+    local ok, why = ns.MacroLibrary:Install({ id = "t", name = "Nineteen", class = "ROGUE", body = "/cast Sinister Strike", scope = "char" })
+    T.ok(not ok)
+    T.contains(why, "18 used")
+    local used, max = ns.MacroTree.Slots()
+    T.eq(used, 18) T.eq(max, 18)
   end)
 end)

@@ -192,6 +192,16 @@ function M.Wrote(rec, text, new)
   return any
 end
 
+-- Macro slot limits: MAX_ACCOUNT_MACROS, MAX_CHARACTER_MACROS. The client
+-- defines them only once its macro window (Blizzard_MacroUI) has loaded:
+-- before that they are nil (Gary's probe, 2026-11-30). Guessing 18 then
+-- refused macros a hunter with 18 still had room for ("I can drag some but
+-- not all", 2026-12-04; the modern client holds more). Unknown stays nil and
+-- CreateMacro itself says when the slots are full.
+function M.Limits()
+  return tonumber(rawget(_G, "MAX_ACCOUNT_MACROS")), tonumber(rawget(_G, "MAX_CHARACTER_MACROS"))
+end
+
 function M:Install(entry, force)
   if not entry or type(entry.name) ~= "string" or type(entry.body) ~= "string" then return false, "invalid library entry" end
   if C.InCombat() then return false, "not in combat" end
@@ -222,12 +232,17 @@ function M:Install(entry, force)
     if not ok or result == false then return false, "EditMacro failed" end
   else
     local acct, char = C.Call("GetNumMacros")
-    local maxA = rawget(_G, "MAX_ACCOUNT_MACROS") or 120
-    local maxC = rawget(_G, "MAX_CHARACTER_MACROS") or 18
-    if perChar and (char or 0) >= maxC then return false, "no free character macro slot" end
-    if not perChar and (acct or 0) >= maxA then return false, "no free general macro slot" end
+    local maxA, maxC = M.Limits()
+    acct, char = tonumber(C.Readable(acct)) or 0, tonumber(C.Readable(char)) or 0
+    local full = perChar and "no free character macro slot (" .. char .. " used): delete one in the game's macro window (/macro)"
+      or "no free general macro slot (" .. acct .. " used): delete one in the game's macro window (/macro)"
+    if perChar and maxC and char >= maxC then return false, full end
+    if not perChar and maxA and acct >= maxA then return false, full end
     local ok, newIndex = pcall(CreateMacro, entry.name, entry.icon or "INV_MISC_QUESTIONMARK", body, perChar)
-    if not ok or not newIndex then return false, "CreateMacro failed" end
+    if not ok or not newIndex or newIndex == 0 then
+      self:Warn("CreateMacro %s refused (%d general, %d character macros): %s", entry.name, acct, char, tostring(newIndex))
+      return false, full
+    end
     index = newIndex
   end
   local old = installed[entry.name]

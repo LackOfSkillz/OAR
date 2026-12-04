@@ -359,7 +359,7 @@ T.RENAMED = {
 function T:Audit()
   local acct, char = C.Call("GetNumMacros")
   acct, char = tonumber(C.Readable(acct)) or 0, tonumber(C.Readable(char)) or 0
-  local base = rawget(_G, "MAX_ACCOUNT_MACROS") or 120
+  local base = (ns.MacroLibrary and ns.MacroLibrary.Limits()) or 120 -- character macros are numbered after the general ones
   local ours = ns.MacroLibrary and ns.MacroLibrary:Settings().installed or {}
   local out, bodies = {}, {}
   local idx = {}
@@ -384,10 +384,11 @@ function T:Audit()
   return out
 end
 
--- Character macro slots: used, max (a character holds 18).
+-- Character macro slots: used, max (max nil until the client says: see MacroLibrary.Limits).
 function T.Slots()
   local _, char = C.Call("GetNumMacros")
-  return tonumber(C.Readable(char)) or 0, rawget(_G, "MAX_CHARACTER_MACROS") or 18
+  local _, maxC = ns.MacroLibrary.Limits()
+  return tonumber(C.Readable(char)) or 0, maxC
 end
 
 -- The icon for an item: its first known spell's icon, else Outrider's art or a game icon by kind.

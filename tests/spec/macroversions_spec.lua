@@ -76,7 +76,7 @@ T.describe("macro versioning and rollback (OI05-10)", function()
     T.no(V.Apply(long, pv.token))
     local bad = { id = "bad", name = "Bad", body = "/run print(1)", scope = "char" }
     T.no(V.Apply(bad, V.Preview(bad).token))
-    for i = 1, 18 do game.macros[#game.macros + 1] = { name = "M" .. i, body = "/sit", perChar = true } end
+    for i = 1, 30 do game.macros[#game.macros + 1] = { name = "M" .. i, body = "/sit", perChar = true } end
     local ok, why = V.Apply(FIGHT, V.Preview(FIGHT).token)
     T.no(ok) T.ok(why:find("slot"), why)
   end)

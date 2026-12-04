@@ -88,7 +88,7 @@ T.describe("macro library", function()
     game.combat = true
     T.no(L:Install(entry(ns, "hunter-autoshot")))
     game.combat = false
-    for i = 1, 18 do game.macros[i] = { name = "m" .. i, body = "", perChar = true } end
+    for i = 1, 30 do game.macros[i] = { name = "m" .. i, body = "", perChar = true } end -- the game holds 30 (wowmock)
     local ok, msg = L:Install(entry(ns, "hunter-autoshot"))
     T.no(ok)
     T.contains(msg, "no free character macro slot")

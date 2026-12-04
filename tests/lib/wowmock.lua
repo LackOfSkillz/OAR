@@ -963,7 +963,10 @@ function M.new(opts)
   if opts.petHappiness then base.GetPetHappiness = function() return game.petHappiness or opts.petHappiness end end
   -- macros: game.macros = { { name, icon, body, perChar } }, index = position
   game.macros = opts.macros or {}
-  base.MAX_CHARACTER_MACROS = 18
+  -- like the client: the limits are defined only once the macro window has
+  -- loaded (opts.macroLimits = {acct, char} for that); CreateMacro refuses
+  -- past the real limit (game.charMacroMax, 30 on the modern client)
+  if opts.macroLimits then base.MAX_ACCOUNT_MACROS, base.MAX_CHARACTER_MACROS = opts.macroLimits[1], opts.macroLimits[2] end
   base.GetMacroIndexByName = function(name)
     for i, m in ipairs(game.macros) do if m.name == name then return i end end
     return 0
@@ -991,6 +994,9 @@ function M.new(opts)
   base.PickupMacro = function(i) game.cursorMacro = i end
   base.CreateMacro = function(name, icon, body, perChar)
     if game.combat then error("CreateMacro in combat") end
+    local acct, char = base.GetNumMacros()
+    if perChar and char >= (game.charMacroMax or 30) then error("Couldn't create macro: too many macros") end
+    if not perChar and acct >= (game.acctMacroMax or 120) then error("Couldn't create macro: too many macros") end
     game.macros[#game.macros + 1] = { name = name, icon = icon, body = body, perChar = perChar }
     return #game.macros
   end

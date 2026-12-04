@@ -137,7 +137,8 @@ end
 -- is 1-2 letters off, gets the right name (and so does the rare watch list).
 function M:FixTypos()
   if C.InCombat() then return end
-  local last = (rawget(_G, "MAX_ACCOUNT_MACROS") or 120) + (rawget(_G, "MAX_CHARACTER_MACROS") or 18)
+  local maxA, maxC = ns.MacroLibrary.Limits()
+  local last = (maxA or 120) + (maxC or 30) -- unknown limits: look a little further, an empty index just returns nil
   for index = 1, last do
     local name, _, body = C.Call("GetMacroInfo", index)
     local target = type(body) == "string" and body:find("/stopmacro [channeling]", 1, true) and body:match("/targetexact ([^\n]+)")
@@ -183,10 +184,11 @@ function M:WriteMacro(beast, macroName, solo)
     return true, "updated macro '" .. macroName .. "'"
   end
   local _, perChar = C.Call("GetNumMacros")
-  local maxChar = rawget(_G, "MAX_CHARACTER_MACROS") or 18
-  if perChar and perChar >= maxChar then return false, "no free character macro slot" end
+  local _, maxChar = ns.MacroLibrary.Limits()
+  perChar = tonumber(C.Readable(perChar))
+  if perChar and maxChar and perChar >= maxChar then return false, "no free character macro slot" end
   local ok, newIndex = pcall(CreateMacro, macroName, solo == "trap" and "Spell_Frost_ChainsOfIce" or "INV_MISC_QUESTIONMARK", body, true)
-  if not ok or not newIndex then return false, "CreateMacro failed" end
+  if not ok or not newIndex or newIndex == 0 then return false, "no free character macro slot (or the game refused it)" end
   self:Info("tame macro created: %s (index %s, %d chars)", macroName, tostring(newIndex), #body)
   return true, "created macro '" .. macroName .. "' (drag it from the macro window to your bar)"
 end
