@@ -47,7 +47,10 @@ M.EXTRA = {
 local function known(name)
   if not name or name == "" then return true end
   name = name:gsub("^!", "")
-  return ns.Spellbook and ns.Spellbook:Known(name) ~= nil
+  if ns.Spellbook and ns.Spellbook:Known(name) ~= nil then return true end
+  -- a hunter's pet ability (Growl, Claw, Charge...) cast from the macro: in
+  -- when the pet out now has it on its bar (Gary, 2026-12-05)
+  return ns.PlayerClass() == "HUNTER" and F.PetKnows and F.PetKnows(name) or false
 end
 
 -- ------------------------------------------------------------ who you are
@@ -189,6 +192,8 @@ function M:Lines(kind, add)
   end
   for _, sl in ipairs(slots) do
     local skip = false
+    -- a line naming its buff without requiring it (the hunter's pre-pull Hawk)
+    if sl.aura and F.AuraOn(sl.aura) then skip = true end
     if sl.kind == "buff" then
       -- a buff already up is left out (the line comes back when it drops)
       -- (smart loadout: the swapped spell is the one checked; a weapon imbue is no aura)

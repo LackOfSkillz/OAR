@@ -145,6 +145,19 @@ function M:Supported() return M.CLASS_KINDS[ns.PlayerClass()] ~= nil end
 
 local function known(name) return ns.Spellbook and ns.Spellbook:Known(name) ~= nil end
 
+-- True when the pet out now has this ability on its bar (Growl, Claw, Bite,
+-- Charge...): the Fight, Strike and Pet keys cast a few pet abilities, and a
+-- pet without one must not get its line. Read from the pet action bar.
+function M.PetKnows(name)
+  if type(name) ~= "string" or name == "" then return false end
+  if not C.Readable(C.Call("UnitExists", "pet")) then return false end
+  for i = 1, (rawget(_G, "NUM_PET_ACTION_SLOTS") or 10) do
+    local n, _, isToken = C.CallAll("GetPetActionInfo", i)
+    if C.Readable(n) == name and not isToken then return true end
+  end
+  return false
+end
+
 -- The call-pet spell's name as the spellbook shows it. Forever renames it
 -- after the pet ("Call TempMystMane", measured 2026-11-12), so "Call Pet" or
 -- any known spell named "Call <something>".
@@ -634,6 +647,9 @@ function M:OnEnable()
   end)
   self:On("SPELLS_CHANGED", function(mod) if mod:Settings().auto then later("spells") end end)
   self:On("PLAYER_LEVEL_UP", function(mod) if mod:Settings().auto then later("level") end end)
+  -- the pet out (or its abilities) changed: the keys name some pet abilities
+  self:On("UNIT_PET", function(mod, _, unit) if unit == "player" and mod:Settings().auto then later("pet") end end)
+  self:On("PET_BAR_UPDATE", function(mod) if mod:Settings().auto and ns.PlayerClass() == "HUNTER" then later("pet bar") end end)
   -- Hawk or Monkey on or off changes Fight and Strike: rewrite when one flips (out of combat)
   local function watch(mod)
     if not mod:Settings().auto then return end

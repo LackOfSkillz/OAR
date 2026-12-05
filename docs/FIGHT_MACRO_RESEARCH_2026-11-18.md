@@ -527,3 +527,17 @@ Sources read 2026-11-30: [Maxroll, Forever mage leveling](https://maxroll.gg/wow
 - Frost: `/cast [mod:shift] Ice Lance;[mod:ctrl] Ice Barrier`, Frostbolt.
 - Arcane: `/cast [mod:shift] Arcane Missiles;[mod:ctrl] Arcane Power`.
 - A macro can't see procs or stacks: Shift is the player's call when the proc lights up. Buff lines (Arcane Intellect, armor) only while missing and outrank the extras when the macro is full (255).
+
+## Hunter and pet rotation, Forever (research 2026-12-05)
+
+Gary: "research the absolute best combat spell ability cycle for hunters ... also pet fight skill rotations", then "we also need a macro for melee combat range, build them all at once". Built in `tools/fight_plan_fixes.lua` section 9 (Beast Mastery and levelling PvE Fight, every spec's PvE Strike, the Pet key); `tests/spec/hunter_rotation_spec.lua`.
+
+**Sources (read 2026-12-05):** [Method BM rotation](https://www.method.gg/wow-forever/class-guides/beast-mastery-hunter/rotation-and-playstyle) (1.60.1, Nov 29), [Icy Veins BM rotation](https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-rotation-cooldowns-abilities) (Nov 4), [Warcraft Tavern BM](https://www.warcrafttavern.com/forever/guides/beast-mastery-hunter/), [Warcraft Tavern hunter](https://warcrafttavern.com/forever/guides/hunter/), [Warcraft Tavern pet families](https://www.warcrafttavern.com/forever/guides/hunter-pet-families/), [ConquestCapped pet abilities](https://conquestcapped.com/guides/wow-forever/hunter-pet-abilities/), [Blizzard forum](https://us.forums.blizzard.com/en/wow/t/hunters-afk-for-80-of-their-rotation/2390279) (shared 6 s cooldowns), [Classic Bite/Claw thread](https://us.forums.blizzard.com/en/wow/t/hunter-pet-claw-or-bite/302750).
+
+**Agreed:** no Steady Shot; Aimed/Multi and Arcane/Summon Hawk share 6 s cooldowns; no Auto Shot clipping; pets get 100% of your crit and 10% of your attack power; focus regenerates smoothly. Single target: Mark, pet in first, Serpent Sting only where it lasts (bosses), Summon Hawk on cooldown (two hawks), Aimed on cooldown, Arcane only with two hawks out for 6 s more, Immolation Trap in melee, Rapid Fire and Bestial Wrath on cooldown. Pets: Bite on autocast (35 focus, 10 s), Claw (25) by hand as a focus dump; family abilities are learned by taming, not by levelling.
+
+**Khreos's 37 logged fights (2026-12-04):** mobs reached him in ~7 s, "Target too close" 261 times, Summon Hawk never cast (the Arcane Shot sequence took the shared cooldown), Serpent Sting never cast.
+
+**Built:** Fight: `/petattack`, pre-pull Hawk and Mark, `/stopmacro [nocombat,pet]` (no shot until the pet's first hit puts you in combat), `!Auto Shot,Summon Hawk,Summon Hawk` (Arcane Shot before 25), Bestial Wrath, `[mod:shift]Multi-Shot;Aimed Shot`, `[mod:alt] Serpent Sting`. Strike: `/cast Growl` after `/petattack`, Disengage after Raptor Strike, `[mod:shift]Wing Clip;[mod:ctrl]Intimidation`. Pet: Shift: Claw. Pet abilities appear only when the pet out has them (pet action bar).
+
+**To check in game (fight log):** the pet's first hit puts the hunter in combat (the wait ends); Hunter's Mark doesn't pull; whether all traps share one 30 s cooldown (Method, Icy Veins) or only the fire traps (Warcraft Tavern; our 2026-11 log said Freezing and Immolation don't share); pet spells cast from a macro (`/cast Growl`, `/cast Claw`); Disengage's level and effect on Forever.

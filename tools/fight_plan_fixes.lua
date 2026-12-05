@@ -538,6 +538,105 @@ local function mage(specName, list)
   end
 end
 
+-- 9. Hunter keys (Gary, 2026-12-05: "research the absolute best combat
+-- ability cycle for hunters ... also pet fight skill rotations", then "we
+-- also need a macro for melee combat range, build them all at once").
+-- Sources read 2026-12-05: Method, Icy Veins and Warcraft Tavern Forever BM
+-- guides, Warcraft Tavern hunter and pet families, ConquestCapped pet
+-- abilities; Khreos's 37 logged fights (the mob reached him in ~7 s: the
+-- shots pulled it off the pet; "Target too close" 261 times; Summon Hawk
+-- never cast because the Arcane Shot sequence took the shared cooldown).
+-- Fight (PvE, Beast Mastery and levelling):
+--   * pet first: out of combat a press sends the pet, (boar) Charges, puts
+--     Hawk and Hunter's Mark up, and stops; shooting starts once you are in
+--     combat (the pet's first hit or the mob's) or with no pet out.
+--   * the 255-character limit decides what goes when a key is full: Arcane
+--     Shot (spare), Charge, back to Hawk, Alt Sting, then Mark.
+--   * Summon Hawk before Arcane Shot (they share a cooldown; guides: keep two
+--     hawks, Arcane only with spare), so the Auto Shot sequence parks on
+--     Summon Hawk once it is learned; Aimed Shot on cooldown; Bestial Wrath
+--     on cooldown (44).
+--   * Serpent Sting on Alt only (Method: not worth the mana on ordinary mobs;
+--     press Alt on a boss or elite); Shift: Multi-Shot on a pack.
+-- Strike (melee range, every spec): the pet Growls the mob back off you,
+-- Disengage drops your threat (Forever), Ctrl: Intimidation (35).
+-- Pet: Shift: Claw, a focus dump (guides: Bite on autocast, Claw by hand).
+-- Pet abilities are left out when the pet out lacks them (FightPlan known()).
+local HUNTER_TARGET = S("/targetenemy [noharm][dead]", {}, "target", 1, "picks the nearest enemy when you have none")
+local HUNTER_PET = S("/petattack [pet,harm]", {}, "control", 1, "sends the pet at your target every press")
+local function hunterFight()
+  local hawk = S("/cast [nocombat] !Aspect of the Hawk", {}, "control", 3, "before the pull: Hawk on (left out while Hawk is up)")
+  hawk.aura = "Aspect of the Hawk"
+  local charge = S("/cast [nocombat] Charge", {}, "pet", 4, "a boar opens with Charge: aggro on the pet at once")
+  local mark = S("/cast [nocombat] Hunter's Mark", {}, "control", 4, "before the pull: Hunter's Mark (it doesn't pull the mob)")
+  local wait = S("/stopmacro [nocombat,pet]", {}, "control", 1,
+    "pet first: no shot until you're in combat (the pet's first hit or the mob's)")
+  local wrath = S("/cast Bestial Wrath", {}, "cooldown", 3, "pet burst on cooldown (+50% pet damage, 18 s)")
+  local shots = S("/cast [mod:shift]Multi-Shot;Aimed Shot", {}, "cooldown", 2,
+    "Aimed Shot on cooldown; Shift: Multi-Shot on a pack (they share the cooldown)")
+  local sting = S("/cast [mod:alt] Serpent Sting", {}, "utility", 5, "Alt: Serpent Sting on a boss or elite (not worth the mana on ordinary mobs)")
+  local arcane = S("/cast Arcane Shot", {}, "cooldown", 8, "only when Summon Hawk can't be cast (they share the cooldown)")
+  local back = S("/cast [combat] !Aspect of the Hawk", {}, "filler", 6, "nothing else ready: back to Hawk after Strike put Monkey up")
+  local function head() return { HUNTER_TARGET, HUNTER_PET, hawk, charge, mark, wait } end
+  local function with(seq, extra)
+    local out = head()
+    out[#out + 1] = seq
+    for _, sl in ipairs(extra) do out[#out + 1] = sl end
+    return out
+  end
+  local raptor = S("/castsequence reset=target !Auto Shot,Raptor Strike", { "!Auto Shot", "Raptor Strike" }, "once", 1,
+    "Auto Shot once, then Raptor Strike when it reaches you (the line waits there: Auto Shot isn't sent again)")
+  local arcSeq = S("/castsequence reset=target !Auto Shot,Arcane Shot,Arcane Shot", { "!Auto Shot", "Arcane Shot" }, "once", 1,
+    "Auto Shot once, then Arcane Shot on cooldown (the line waits on it, the press goes on)")
+  local hawkSeq = S("/castsequence reset=target !Auto Shot,Summon Hawk,Summon Hawk", { "!Auto Shot", "Summon Hawk" }, "once", 1,
+    "Auto Shot once, then Summon Hawk on cooldown: two hawks out (Arcane Shot shares its cooldown)")
+  return {
+    { from = 1, slots = with(raptor, { shots, sting, back }) },
+    { from = 6, slots = with(arcSeq, { wrath, shots, sting, back }) },
+    { from = 25, slots = with(hawkSeq, { wrath, shots, sting, arcane, back }) },
+  }
+end
+
+-- Strike: the same lines plus the pet taking the mob back, a threat drop and Intimidation.
+local function hunterStrike(list)
+  local growl = S("/cast Growl", {}, "pet", 3, "the mob is on you: the pet taunts it back")
+  local disengage = S("/cast Disengage", {}, "cooldown", 6, "drops your threat so the mob goes back to the pet")
+  for _, b in ipairs(list) do
+    local out, added = {}, false
+    for _, sl in ipairs(b.slots) do
+      local l = sl.line or ""
+      if l == "/cast [mod:shift] Wing Clip" then
+        sl = S("/cast [mod:shift]Wing Clip;[mod:ctrl]Intimidation", {}, "utility", 5,
+          "Shift: Wing Clip (slows it, step back and shoot); Ctrl: Intimidation (pet stuns it, 35)")
+      end
+      out[#out + 1] = sl
+      if l:find("^/petattack") then out[#out + 1] = growl added = true end
+      if l == "/cast Raptor Strike" then out[#out + 1] = disengage end
+    end
+    if not added then
+      -- no pet line yet (before 10): the pet line and Growl go after /startattack
+      local o2 = {}
+      for _, sl in ipairs(out) do
+        o2[#o2 + 1] = sl
+        if (sl.line or "") == "/startattack" then o2[#o2 + 1] = HUNTER_PET o2[#o2 + 1] = growl end
+      end
+      out = o2
+    end
+    b.slots = out
+  end
+end
+
+local function hunterPet(list)
+  for _, b in ipairs(list) do
+    for _, sl in ipairs(b.slots) do
+      if (sl.line or ""):find("^/cast %[@pet,dead%]") then
+        sl.line = "/cast [mod:shift] Claw; " .. sl.line:gsub("^/cast ", "")
+        sl.why = "Shift: Claw when the pet's focus bar is full (Bite stays on autocast); " .. (sl.why or "")
+      end
+    end
+  end
+end
+
 return function(catalog)
   local n = 0
   for cls, c in pairs(catalog) do
@@ -552,6 +651,11 @@ return function(catalog)
             if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
             if cls == "WARRIOR" and key == "ranged" then warriorPull(r) end
             if cls == "MAGE" and key == "ranged" and modeName == "pve" then mage(specName, r) end
+            if cls == "HUNTER" and modeName == "pve" then
+              if key == "ranged" and specName == "bm" then r = hunterFight() end
+              if key == "melee" then hunterStrike(r) end
+              if key == "pet" then hunterPet(r) end
+            end
             if cls == "WARRIOR" and key == "react" then
               for _, b in ipairs(r) do
                 local has = false
@@ -564,6 +668,9 @@ return function(catalog)
           end
         end
       end
+      -- a hunter under 10 talent points plays the Beast Mastery keys
+      -- (the research had no levelling hunter keys: the old built-in order ran)
+      if cls == "HUNTER" and c.specs.bm then c.specs.levelling = { pve = c.specs.bm.pve } end
     end
   end
   return n
