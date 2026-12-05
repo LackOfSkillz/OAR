@@ -50,6 +50,7 @@ local pages = {
   people = "Find a player Outrider has counted and whisper or invite them; every guild seen; /who for a guild or your zone.",
   alts = "Every character at a glance: gold, rested XP, bags, durability, professions, dungeon lockouts and recent runs.",
   talentlab = "Talent builds: the best builds for levelling, damage, healing, tanking and PvP, your own build, and a place to try points.",
+  sim = "Practice sim: your own spells on a bar against training dummies, dummies that hit back, or a party to heal; see your damage or healing per second.",
   fishing = "Your fishing: skill, catches, where to fish for your skill, gear, trainers, supplies and the Extravaganza.",
   quests = "Every quest in your log with its progress, and an arrow to the nearest objective or the turn-in.",
   census = "Who's playing on your realm: the most common level, class, race and profession, and the highest level seen.",
@@ -64,6 +65,14 @@ local pages = {
 }
 
 local controls = {
+  ["1 dummy"] = "Practice sim: one training dummy.",
+  ["5 dummies"] = "Practice sim: five training dummies, for area spells.",
+  ["Healing"] = "Practice sim: a party of five takes damage and you heal them.",
+  ["Infinite mana"] = "Practice sim: your spells cost nothing, to test damage alone.",
+  ["Practice sim"] = "Your own spells on a bar against training dummies: damage, tanking or healing.",
+  ["Quick run"] = "Plays the whole fight at once, pressing the first ready button from left to right.",
+  ["Read my spells again"] = "Reads your spells and stats again (after a level, talents or new gear).",
+  ["Start (Enter)"] = "Starts the fight; then press 1 to = or click the buttons.",
   -- the map inside Outrider (UI/MapView.lua) and routes (Modules/MapPages.lua)
   ["+"] = "Zoom the map in.",
   ["-"] = "Zoom the map out.",

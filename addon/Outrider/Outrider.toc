@@ -139,6 +139,8 @@ Modules\Talents.lua
 Modules\TalentLab.lua
 Modules\TalentStats.lua
 Modules\TalentSim.lua
+Modules\SimCore.lua
+Modules\Sim.lua
 Modules\Ledger.lua
 Modules\Merchant.lua
 Modules\Fishing.lua
