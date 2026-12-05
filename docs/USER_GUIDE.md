@@ -102,6 +102,7 @@ Outrider spots rares by itself from nameplates, your target and mouseover.
 - **Travel planner and Journey.** Find page: 1, pick a place, quest or item (the three best picks for you are on top, or choose what you're looking for on the left, or type a name); 2, press Go; 3, follow the gold arrow. Your trip on the right shows each step, across zones by flight, boat or portal.
 - **Coordinates.** Under the minimap while you move. /ride coords prints them.
 - **Herbs and ore.** Herb and ore spawn points for the world, only what you can gather: herbs for an herbalist, ore for a miner. Nodes you gather or mouse over are saved, and so is a Find Herbs or Find Minerals dot when you rest the mouse on it on the minimap (an estimate until you gather it). A reminder when Find Herbs is off, and where each herb grows (/ride herbs).
+- **GPS.** Whenever Outrider leads you somewhere (a quest, trainer, trip, gathering run or /ride way), a small box on screen points the way: the arrow turns as you turn, with the yards left, about how long at your speed, and where it goes. It turns green when you're close and disappears when you arrive. Drag it to move it; right-click clears the destination. /ride gps off hides it, /ride gps reset puts it back at the top.
 - **Gathering run.** Click an herb or ore pin on the map, then Gather run (or type /ride gather, /ride gather ore). Outrider works out the shortest loop round every node of that kind in the zone. The arrow points at one node; when you get there it points at the next, round and round. Skip moves on now, Stop on the run bar ends it, and so does picking any other destination.
 - **Discovery.** Outrider records the NPCs you meet (account-wide) to build its own map of WoW Forever, since zones were redrawn. /ride discovered.
 
@@ -272,6 +273,7 @@ Type each after `/ride` (or `/outrider`). In game, the All commands page lists t
 | `/ride gather` | [herb\|ore] \| skip \| stop  a loop round every node you can gather in this zone; the arrow moves on at each stop |
 | `/ride gear` | save <name> \| <name> \| list \| delete <name>  gear sets |
 | `/ride gearwindow` | gearwindow  display equipment sets with missing-item report |
+| `/ride gps` | on \| off \| reset  the arrow on screen that points to your destination |
 | `/ride grave` | grave  observed subzone-specific graveyard prediction |
 | `/ride heal` | [assign <name>\|unassign <name>\|clear\|always\|group\|off\|self on\|off]  click-to-heal bars |
 | `/ride help` | list commands |

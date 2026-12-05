@@ -28,6 +28,17 @@ ns.Data:Register("rare", "seed", {
   { npcID = 259398, name = "Galemender Delanea", mapID = 2521, verified = false,
     level = { 11, 11 }, spawns = { { x = 0.633, y = 0.623 } },
     notes = "By the lake east of Shrine of Akir", source = "discovery on Gary's client 2026-11-20" },
+  -- Gary, 2026-12-04: "an exact spawn point for Tel'Daeor". QuestieDB 1.1.7
+  -- (Questie v12.16.0, NPC 259385) lists 19 spots on 2521: 16 in one patch
+  -- east of the Shrine of Akir (64.4-66.9, 50.8-55.8: where it walks), one
+  -- pair at 59.1, 50.7 and one at 60.1, 34.2, Mystmane's spot (Gary's notes:
+  -- a shared spawn pool with Mystmane and Galemender Delanea). First pin =
+  -- the centre of the patch. Not seen on Forever yet.
+  { npcID = 259385, name = "Tel'daeor the Stormspeaker", mapID = 2521, verified = false,
+    spawns = { { x = 0.656, y = 0.532 }, { x = 0.591, y = 0.507 }, { x = 0.601, y = 0.342 } },
+    shares = { 259388, 259398 },
+    notes = "Walks 64-67, 51-56 east of the Shrine of Akir; also 59.1, 50.7 and Mystmane's spot (shared spawn pool)",
+    source = "QuestieDB 1.1.7 (Questie v12.16.0) NPC 259385, read 2026-12-04; Forever not checked" },
   { npcID = 259394, name = "Snapbeak the Quick", mapID = 2521, verified = false,
     level = { 9, 9 }, elite = true,
     spawns = { { x = 0.351, y = 0.582 } }, source = DISC },
