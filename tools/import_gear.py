@@ -50,7 +50,7 @@ def questiedb_dir(cfg, args):
     path = args[0] if args else os.path.join(cfg["addonsDir"], "QuestieDB")
     if os.path.isdir(path):
         return path
-    import glob, tempfile, zipfile
+    import tempfile, zipfile
     zips = q.questie_zips()
     if not zips:
         sys.exit("No QuestieDB installed and no saved Questie zip in private/questie-source")

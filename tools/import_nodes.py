@@ -16,7 +16,7 @@ Usage:  py tools/import_nodes.py [path\\to\\QuestieDB] [--out DIR] [--no-seen]
 Deploy with tools/deploy.ps1 (it copies private/Outrider_Data_*).
 Every point is community data, verified = false until Gary gathers there.
 """
-import json, os, re, shutil, sys
+import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_questie as q
 import import_mobs as mobs

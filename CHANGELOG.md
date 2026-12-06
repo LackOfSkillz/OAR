@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-06)
 
 - **Pet XP bar:** the pet panel shows a bar with the percent to the next level, and the time to that level from the pet XP of the last 10 minutes ("Level 25 in about 13 min"). With no pet XP in 10 minutes (in town, say) it shows an infinity sign; a pet at your level says it waits for you.
 - **Quests shared with Questie users, both ways:** a party member's Questie progress shows under your objectives in the tracker and tooltips ("Krog 6/10") and counts for "everyone is done", and once a Questie user in your group is heard, your progress goes to them in Questie's own message format so it shows in their Questie tooltips. Group only (party, or raid up to 15), never yell; nothing is sent when Questie runs on your own PC; `/ride share questie off` stops sending.
@@ -20,6 +20,14 @@
 - **Researched dungeon and raid facts (for the Vanguard pages):** boss needs for 29 dungeons (interrupts, dispels by type, crowd control, a second tank, resistances, fears), keys and attunements (Scholomance, City of Dalaran, Onyxia's Drakefire Amulet, wing keys), Forever's raid sizes (Barrow Deeps 10, Hyjal Summit 20, Onyxia 40) with older raids marked not announced, vendor prices for food, drink, ammo and reagents, and Forever's own enchant values. Each fact names its source and is unverified until seen in game.
 - **One shared inspect line:** the tooltip item level and Group check ask the game through one queue, at most one request every 2 seconds, and never while Blizzard's Inspect window is open. Tooltip inspect results now last 5 minutes (was 15).
 
+- **Hunter keys:** Fight sends the pet in first and waits for it to start the fight before shooting; Summon Hawk before Arcane Shot (they share a cooldown); Aimed Shot on cooldown; Sting on Alt. A new Strike key for melee range has the pet Growl the mob back, then Disengage, Shift for Wing Clip, Ctrl for Intimidation. The Pet key adds Claw on Shift. Pet abilities only show when your pet has them; levelling hunters get the Beast Mastery keys.
+- **Mage, Warrior keys:** the mage Fight key follows Forever guides per talent tree; the warrior Fight key keeps Rend up once per target, and a Pull key fires your bow, gun or thrown weapon on Shift, else Charge.
+- **Practice sim (/ride sim):** your own spells on a 12-key bar against one or five training dummies, dummies that hit back, or a party to heal; damage or healing per second and each spell's share. Nothing is cast in game.
+- **GPS on screen:** an arrow that turns toward where you're going, with yards, time at your speed and what's there; green when close, gone on arrival. Drag to move, right-click clears, /ride gps on|off|reset.
+- **Gathering run:** a loop round every herb or ore node you can gather in the zone, shortest round trip; nodes you find on the way join the loop. Nodes are also saved by resting the mouse on a Find Herbs or Find Minerals dot on the minimap, and the map only shows herbs to herbalists and ore to miners.
+- **Smart loadout:** imbues, totems, shocks and spell schools picked per targeted mob for every class; mob tooltips show resistances, immunities and casts.
+- **Data packs rebuilt** from the newest QuestieDB (about 2,500 more quest entries); Tel'daeor the Stormspeaker added to the rares.
+- **Fixes:** macros past 18 and Fight, Strike and Pet can be dragged again; the Talents page copes with Forever's stray talent positions; profession trainers no longer saved as your class; zone level labels no longer overlap; Forever's random zone ids no longer pose as layers; less lag after an auction house scan; recipe chips wrap inside the window.
 ## 0.6.1 (2026-11-26)
 
 - **Fix: FarmLab recorded no drops, and pages full of tables wouldn't scroll.** Drops now also count as you take them from the loot window (the same drop never counts twice), the page updates while open, and a table that can't scroll further passes the mouse wheel to the page.
