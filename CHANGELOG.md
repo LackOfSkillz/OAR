@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Quests shared with Questie users, both ways:** a party member's Questie progress shows under your objectives in the tracker and tooltips ("Krog 6/10") and counts for "everyone is done", and once a Questie user in your group is heard, your progress goes to them in Questie's own message format so it shows in their Questie tooltips. Group only (party, or raid up to 15), never yell; nothing is sent when Questie runs on your own PC; `/ride share questie off` stops sending.
 - **Dungeon maps:** hover a boss skull to see what to bring for it (interrupt, poison or curse removal, crowd control) and what to watch for, from the researched guides and marked not checked in game. The page opens on a dungeon for your level (or the next one up) instead of a battleground.
 - **Dungeon maps find more inside maps:** the page asks the game for its whole list of dungeon maps and matches by name, so a dungeon is found wherever the game files it (the list is logged).
 - **Arrow to trainer:** finds Forever's trainer titles (Zephras Isle's first aid trainers are "Medic"; riding trainers were never matched; Leathercrafter; class trainers by the class in their title, such as "High Priest", "Master Mage", "Grand Master Rogue"). With none on your continent it points to the quickest one elsewhere, or names the nearest known ones instead of saying there are none.

@@ -292,7 +292,7 @@ function M:OnEnable()
   self:On("OTR_HUB_SHOWN", function(mod) if mod.frame then mod.frame:SetAlpha(0) end end)
   self:On("OTR_HUB_HIDDEN", function(mod) if mod.frame then mod.frame:SetAlpha(1) end end)
   local function later() ns.Throttle("questtracker:refresh", 0.5, function() M:Refresh() end) end
-  for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED" }) do
+  for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "OTR_PARTY_PROGRESS" }) do
     self:On(e, later)
   end
   self:On("OTR_COMM", function(_, _, kind) if kind == "QSTAT" then later() end end)

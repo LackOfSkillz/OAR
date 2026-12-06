@@ -186,6 +186,33 @@ function M:MyProgress()
   return out
 end
 
+-- A Questie user's objectives (QuestieBridge: { [i] = {id, typ, ful, req} })
+-- as lines in your own objective words: "Shadowhide Pendant: 6/10". Their
+-- objective i is your objective i (both come from the game's list); for a
+-- quest you don't have, the quest pack's name, else "Objective i".
+function M.QuestieLines(questID, objectives, mine)
+  local out, idx = {}, {}
+  for i in pairs(objectives) do if type(i) == "number" then idx[#idx + 1] = i end end
+  table.sort(idx)
+  local pack = ns.QuestObjectives and ns.QuestObjectives.pack
+  local KIND = { m = "npcs", i = "items", o = "objects" }
+  for _, i in ipairs(idx) do
+    local o = objectives[i]
+    local name
+    local own = mine and mine.list and mine.list[i]
+    if own and type(own.text) == "string" then
+      name = own.text:gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", "")
+    end
+    if (not name or name == "") and pack and o.id and KIND[o.typ or ""] then
+      local src = pack[KIND[o.typ]] and pack[KIND[o.typ]][o.id]
+      name = src and src[1]
+    end
+    if not name or name == "" then name = "Objective " .. i end
+    out[#out + 1] = string.format("%s: %d/%d", name, o.ful or 0, o.req or 0)
+  end
+  return out
+end
+
 -- Party members' progress on a quest: { { name, lines = { "text", ... }, done } }
 function M:ProgressFor(questID)
   local out = {}
@@ -194,6 +221,10 @@ function M:ProgressFor(questID)
     local lines = {}
     if m and m.prog and type(m.prog[questID]) == "table" then
       for _, t in ipairs(m.prog[questID]) do if type(t) == "string" then lines[#lines + 1] = t end end
+    elseif m and m.qprog and m.qprog[questID] then
+      local mine = self.prev and self.prev[questID]
+      if not mine and ns.QuestObjectives then mine = { list = ns.QuestObjectives.Objectives(questID) } end
+      lines = M.QuestieLines(questID, m.qprog[questID], mine)
     elseif m and m.obj[questID] then
       for k in pairs(m.obj[questID]) do lines[#lines + 1] = k .. ": done" end
     end
@@ -237,6 +268,7 @@ function M:OnComm(_, kind, data, sender, channel)
     if type(id) == "number" then m.done[id] = true end
   end
   self:CheckEveryone()
+  ns.Events:Fire("OTR_PARTY_PROGRESS")
 end
 
 -- Questie's party lines: "{rt1} Questie: <objective> for |Hquest:ID...|h[..]|h!"

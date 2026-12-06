@@ -294,6 +294,8 @@ Modules\QuestObjectives.lua
 Modules\QuestInfo.lua
 Modules\QuestTracker.lua
 Modules\PartyQuests.lua
+Modules\QuestieWire.lua
+Modules\QuestieBridge.lua
 Modules\ZoneLevels.lua
 Modules\MinimapPins.lua
 Modules\MapTab.lua

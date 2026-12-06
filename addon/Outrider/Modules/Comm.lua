@@ -100,6 +100,19 @@ function M:Send(kind, data, channel, target)
   return true, #parts
 end
 
+-- Pieces already made for another addon's prefix (the Questie bridge),
+-- paced with ours. Same channel rule and outbox limit.
+function M:SendRaw(prefix, pieces, channel, target)
+  if not CHANNELS[channel] then return false, "channel not allowed" end
+  if type(prefix) ~= "string" or type(pieces) ~= "table" or #pieces == 0 then return false, "nothing to send" end
+  local send = C.Resolve("C_ChatInfo.SendAddonMessage") or rawget(_G, "SendAddonMessage")
+  if type(send) ~= "function" then return false, "no addon messages" end
+  if #self.outbox + #pieces > M.MAX_OUTBOX then return false, "busy" end
+  for _, p in ipairs(pieces) do self.outbox[#self.outbox + 1] = { p, channel, target, prefix } end
+  self:Pump(send)
+  return true, #pieces
+end
+
 -- The game drops addon messages sent in a burst, so pieces go out at most
 -- BURST at a time, one batch every PACE seconds. (Addon messages are not
 -- protected actions; nothing here casts, targets or presses anything.)
@@ -110,7 +123,7 @@ function M:Pump(send)
   for _ = 1, M.BURST do
     local m = table.remove(self.outbox, 1)
     if not m then break end
-    pcall(send, self.PREFIX, m[1], m[2], m[3])
+    pcall(send, m[4] or self.PREFIX, m[1], m[2], m[3])
   end
   if #self.outbox > 0 then
     self.pumping = true
@@ -235,7 +248,7 @@ function M:Activity()
   return string.format("sharing %s; %d other Outrider users seen", self:Settings().hello and "on (version hello)" or "off", n)
 end
 
-ns.AddCommand("share", "hello on|off | rares guild|party on|off | nodes on|off | location on|off  sharing (all off by default)", function(arg)
+ns.AddCommand("share", "hello on|off | rares guild|party on|off | nodes on|off | location on|off | questie on|off  sharing (all off by default except questie, group only)", function(arg)
   local what, state = (arg or ""):match("^(%S+)%s+(%S+)$")
   local where, st2 = (arg or ""):match("^rares%s+(%S+)%s+(%S+)$")
   if what == "hello" and (state == "on" or state == "off") then
@@ -249,6 +262,9 @@ ns.AddCommand("share", "hello on|off | rares guild|party on|off | nodes on|off |
   elseif ns.GatherShare and what == "nodes" and (state == "on" or state == "off") then
     ns.GatherShare:Settings().guild = state == "on"
     ns.Print("sharing herb, ore and fishing spots with the guild %s", state)
+  elseif ns.QuestieBridge and what == "questie" and (state == "on" or state == "off") then
+    ns.QuestieBridge:Settings().send = state == "on"
+    ns.Print("sending your quest progress to Questie users in your group %s", state)
   elseif ns.RareShare and (where == "guild" or where == "party") and (st2 == "on" or st2 == "off") then
     ns.RareShare:Settings()[where] = st2 == "on"
     ns.Print("rare sharing with %s %s", where, st2)
