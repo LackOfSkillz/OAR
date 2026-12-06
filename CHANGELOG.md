@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pet XP bar:** the pet panel shows a bar with the percent to the next level, and the time to that level from the pet XP of the last 10 minutes ("Level 25 in about 13 min"). With no pet XP in 10 minutes (in town, say) it shows an infinity sign; a pet at your level says it waits for you.
 - **Quests shared with Questie users, both ways:** a party member's Questie progress shows under your objectives in the tracker and tooltips ("Krog 6/10") and counts for "everyone is done", and once a Questie user in your group is heard, your progress goes to them in Questie's own message format so it shows in their Questie tooltips. Group only (party, or raid up to 15), never yell; nothing is sent when Questie runs on your own PC; `/ride share questie off` stops sending.
 - **Dungeon maps:** hover a boss skull to see what to bring for it (interrupt, poison or curse removal, crowd control) and what to watch for, from the researched guides and marked not checked in game. The page opens on a dungeon for your level (or the next one up) instead of a battleground.
 - **Dungeon maps find more inside maps:** the page asks the game for its whole list of dungeon maps and matches by name, so a dungeon is found wherever the game files it (the list is logged).

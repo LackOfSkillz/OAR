@@ -255,3 +255,72 @@ T.describe("pet log under event storms", function()
   end)
 
 end)
+
+T.describe("pet XP pace (2026-12-06)", function()
+  local INF = "\226\136\158"
+  local function gain(game, p, xp, level)
+    p.xp = xp
+    if level then p.level = level end
+    game:fire("UNIT_PET_EXPERIENCE", "pet")
+    game:advance(0.5)
+  end
+
+  T.it("a pet gaining no XP shows infinity; the bar shows the percent", function()
+    local game, _, M = session({ class = "HUNTER", level = 30 })
+    game.units.pet = pet({ level = 24, xp = 2532, xpMax = 7925 })
+    game:fire("UNIT_PET", "player")
+    game:advance(0.5)
+    T.contains(M.frame.pace:GetText(), "Level 25 in " .. INF)
+    T.eq(M.frame.xpPct:GetText(), "31.9%")
+    game:advance(300)
+    T.contains(M.frame.pace:GetText(), INF, "still nothing after five minutes in town")
+  end)
+
+  T.it("hunting: the time to level comes from the XP of the last 10 minutes", function()
+    local game, _, M = session({ class = "HUNTER", level = 30 })
+    local p = pet({ level = 24, xp = 1000, xpMax = 7925 })
+    game.units.pet = p
+    game:fire("UNIT_PET", "player")
+    game:advance(0.5)
+    -- 300 XP a minute for 10 minutes
+    for i = 1, 10 do game:advance(59.5) gain(game, p, 1000 + i * 300) end
+    -- 4000 XP, 3925 to go at 300 a minute: about 13 min
+    T.contains(M.frame.pace:GetText(), "Level 25 in about 13 min", M.frame.pace:GetText())
+    T.contains(M.frame.pace:GetText(), "3000 XP in the last 10 min")
+    -- back to town: after 10 quiet minutes the old XP has run out
+    game:advance(601)
+    T.contains(M.frame.pace:GetText(), INF, M.frame.pace:GetText())
+  end)
+
+  T.it("a level-up counts the rest of the old bar; a new pet starts over", function()
+    local game, _, M = session({ class = "HUNTER", level = 30 })
+    local p = pet({ level = 24, xp = 7800, xpMax = 7925 })
+    game.units.pet = p
+    game:fire("UNIT_PET", "player")
+    game:advance(0.5)
+    p.xpMax = 8800
+    gain(game, p, 75, 25)
+    T.eq(M.pace.gains[1].xp, 200)
+    game.units.pet = pet({ name = "Broken Tooth", level = 25, xp = 10, xpMax = 8800 })
+    game:fire("UNIT_PET", "player")
+    game:advance(0.5)
+    T.eq(#M.pace.gains, 0)
+  end)
+
+  T.it("a pet at your level waits for you", function()
+    local game, _, M = session({ class = "HUNTER", level = 24 })
+    game.units.pet = pet({ level = 24, xp = 0, xpMax = 7925 })
+    game:fire("UNIT_PET", "player")
+    game:advance(0.5)
+    T.contains(M.frame.pace:GetText(), "once you reach level 25")
+  end)
+
+  T.it("times read plainly", function()
+    local game, _, P = session()
+    T.eq(P.FormatTime(30), "under a minute")
+    T.eq(P.FormatTime(14 * 60), "14 min")
+    T.eq(P.FormatTime(65 * 60), "1h 05m")
+    T.eq(P.FormatTime(math.huge), INF)
+    T.eq(P.FormatTime(0 / 0), INF)
+  end)
+end)

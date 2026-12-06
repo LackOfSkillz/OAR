@@ -190,6 +190,7 @@ end
 
 function M:OnDisable()
   ns.ThrottleCancel("petstatus")
+  self:StopPace()
   if self.frame then self.frame:Hide() end
   if self.feed then ns.SecureButtons:Release(self.feed) self.feed = nil end
 end
@@ -289,7 +290,21 @@ function M:Build()
   -- health and focus hidden, max health readable). Secrets may be shown but
   -- not combined or compared (C6), so each number gets its own text that is
   -- handed the raw value.
-  f.line3 = UI.Text(c, "small", "muted") f.line3:SetPoint("TOPLEFT", 0, -34) f.line3:SetText("Health")
+  -- XP bar and the pace under it (requirement 2026-12-06: % to the next level
+  -- and the time to it from the last 10 minutes of pet XP; none gained shows
+  -- infinity). Arial Narrow has the infinity sign, Friz Quadrata doesn't.
+  f.xpTrack = c:CreateTexture(nil, "BACKGROUND")
+  f.xpTrack:SetPoint("TOPLEFT", 0, -34)
+  f.xpTrack:SetSize(M.TEXT_W, M.BAR_H)
+  f.xpTrack:SetColorTexture(ns.Theme:Color("bg"))
+  f.xpFill = c:CreateTexture(nil, "ARTWORK")
+  f.xpFill:SetPoint("TOPLEFT", f.xpTrack, "TOPLEFT", 0, 0)
+  f.xpFill:SetSize(1, M.BAR_H)
+  f.xpFill:SetColorTexture(0.58, 0.35, 0.85, 1)
+  f.xpPct = UI.Text(c, "small", "text") f.xpPct:SetPoint("CENTER", f.xpTrack, "CENTER", 0, 0)
+  f.pace = UI.Text(c, "small", "text") f.pace:SetPoint("TOPLEFT", 0, -34 - M.BAR_H - 4)
+  pcall(f.pace.SetFont, f.pace, "Fonts\\ARIALN.TTF", 13, "")
+  f.line3 = UI.Text(c, "small", "muted") f.line3:SetPoint("TOPLEFT", 0, -34 - M.BAR_H - 22) f.line3:SetText("Health")
   f.hpVal = UI.Text(c, "small", "text") f.hpVal:SetPoint("LEFT", f.line3, "RIGHT", 4, 0)
   f.hpMax = UI.Text(c, "small", "muted") f.hpMax:SetPoint("LEFT", f.hpVal, "RIGHT", 2, 0)
   f.focusLabel = UI.Text(c, "small", "muted") f.focusLabel:SetPoint("LEFT", f.hpMax, "RIGHT", 10, 0) f.focusLabel:SetText("Focus")
@@ -382,9 +397,89 @@ function M:SetFood()
   self.foodCount = n
 end
 
+-- ------------------------------------------------------------------ XP pace
+local function now() return tonumber(C.Call("GetTime")) or 0 end
+
+function M:StopPace()
+  if self.paceTicker then self.paceTicker:Cancel() self.paceTicker = nil end
+end
+
+-- Remember each bit of XP the pet gains, with the time. A new pet starts over;
+-- a level-up counts the rest of the old bar plus what is on the new one.
+function M:TrackXP(d, t)
+  local xp, max, level = tonumber(C.Readable(d.xp)), tonumber(C.Readable(d.xpMax)), tonumber(d.level)
+  if not (xp and max and max > 0) then return end
+  local key = tostring(d.name) .. "|" .. tostring(d.family)
+  local p = self.pace
+  if not p or p.key ~= key then
+    self.pace = { key = key, since = t, gains = {}, xp = xp, max = max, level = level }
+    return
+  end
+  local gain = 0
+  if level and p.level and level > p.level then gain = math.max(0, p.max - p.xp) + xp
+  elseif level == p.level and xp > p.xp then gain = xp - p.xp end
+  if gain > 0 then p.gains[#p.gains + 1] = { t = t, xp = gain } end
+  p.xp, p.max, p.level = xp, max, level
+end
+
+-- XP per second over the last PACE_WINDOW seconds (older gains are dropped),
+-- and the XP in that window. Less history than the window counts as what
+-- there is, at least a minute.
+function M.Rate(p, t)
+  if not p then return 0, 0 end
+  local keep, sum = {}, 0
+  for _, g in ipairs(p.gains) do
+    if t - g.t <= M.PACE_WINDOW then keep[#keep + 1] = g sum = sum + g.xp end
+  end
+  p.gains = keep
+  local span = math.max(M.PACE_MIN, math.min(M.PACE_WINDOW, t - (p.since or t)))
+  return sum / span, sum
+end
+
+-- "14 min", "1h 05m", infinity when nothing is coming in.
+function M.FormatTime(secs)
+  if type(secs) ~= "number" or secs ~= secs or secs == math.huge or secs < 0 then return M.INFINITY end
+  if secs < 60 then return "under a minute" end
+  local mins = math.floor(secs / 60 + 0.5)
+  if mins < 60 then return mins .. " min" end
+  local h = math.floor(mins / 60)
+  if h >= 100 then return "100+ hours" end
+  return string.format("%dh %02dm", h, mins % 60)
+end
+
+-- The pace line and the bar. A pet at your level gains no XP until you level.
+function M:ShowPace()
+  local f, p = self.frame, self.pace
+  if not f or not f.pace then return end
+  if not p then
+    f.xpFill:SetWidth(1) f.xpPct:SetText("") f.pace:SetText("")
+    return
+  end
+  local frac = math.min(1, math.max(0, p.xp / p.max))
+  f.xpFill:SetWidth(math.max(1, M.TEXT_W * frac))
+  f.xpPct:SetText(string.format("%.1f%%", frac * 100))
+  local mine = tonumber(C.Readable(C.Call("UnitLevel", "player")))
+  local nextLevel = (p.level or 0) + 1
+  if mine and p.level and p.level >= mine then
+    f.pace:SetText(string.format("Level %d once you reach level %d (a pet can't pass you)", nextLevel, mine + 1))
+    return
+  end
+  local rate, sum = M.Rate(p, now())
+  if rate <= 0 then
+    f.pace:SetText(string.format("Level %d in %s   |cff8f96a6no pet XP in the last 10 min|r", nextLevel, M.INFINITY))
+  else
+    f.pace:SetText(string.format("Level %d in about %s   |cff8f96a6%d XP in the last 10 min|r", nextLevel,
+      M.FormatTime((p.max - p.xp) / rate), sum))
+  end
+end
+
 -- Show or hide the pet panel (and its Feed button), remembered per character.
 M.OPEN_H, M.HEADER_H = 200, 34 -- folded height fits Feed and the arrow side by side
 M.TEXT_W = 256
+M.BAR_H = 12
+M.PACE_WINDOW = 600   -- seconds of pet XP the time to level is worked out from
+M.PACE_MIN = 60       -- a shorter history still counts as a minute
+M.INFINITY = "\226\136\158"
 
 -- Open height from the text actually shown: header and content inset (36),
 -- the three fixed lines (46), each wrapped block, and a row for Feed (38)
@@ -392,7 +487,7 @@ M.TEXT_W = 256
 function M:FitHeight()
   local f = self.frame
   if not f then return M.OPEN_H end
-  local h = 36 + 46
+  local h = 36 + 46 + M.BAR_H + 22
   for _, fs in ipairs({ f.fight, f.skills, f.line4, f.diet }) do
     local text = fs.GetText and fs:GetText()
     local sh = fs.GetStringHeight and tonumber((fs:GetStringHeight())) or 0
@@ -445,6 +540,7 @@ function M:Refresh(why)
   if not d then
     if self.frame then self.frame:Hide() end
     if self.feed then ns.SecureButtons:SetShown(self.feed, false) end
+    self:StopPace()
     return
   end
   local f = self:Build()
@@ -468,6 +564,13 @@ function M:Refresh(why)
   if d.xp and d.xpMax and d.xpMax > 0 then
     f.line2:SetText(string.format("XP %d / %d (%.0f%%), %d to level %d", d.xp, d.xpMax, d.xp / d.xpMax * 100,
       d.xpMax - d.xp, (tonumber(d.level) or 0) + 1))
+  end
+  self:TrackXP(d, now())
+  self:ShowPace()
+  if not self.paceTicker then
+    -- the pace runs down to infinity while no XP comes in, so it is redrawn
+    -- now and then, not only when XP arrives (display only)
+    self.paceTicker = ns.Timer.Ticker(15, function() M:ShowPace() end, "petstatus:pace")
   end
   local fight = {}
   if type(d.dmgLo) == "number" and type(d.dmgHi) == "number" then
