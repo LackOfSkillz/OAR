@@ -304,6 +304,11 @@ function M:Build()
   f.xpPct = UI.Text(c, "small", "text") f.xpPct:SetPoint("CENTER", f.xpTrack, "CENTER", 0, 0)
   f.pace = UI.Text(c, "small", "text") f.pace:SetPoint("TOPLEFT", 0, -34 - M.BAR_H - 4)
   pcall(f.pace.SetFont, f.pace, "Fonts\\ARIALN.TTF", 13, "")
+  f.pace:SetWidth(M.TEXT_W) f.pace:SetJustifyH("LEFT")
+  -- the XP behind the estimate, right-aligned on the same line, inside the panel
+  f.paceRate = UI.Text(c, "small", "muted") f.paceRate:SetPoint("TOPRIGHT", f.xpTrack, "BOTTOMRIGHT", 0, -4)
+  f.paceRate:SetJustifyH("RIGHT")
+  pcall(f.paceRate.SetFont, f.paceRate, "Fonts\\ARIALN.TTF", 12, "")
   f.line3 = UI.Text(c, "small", "muted") f.line3:SetPoint("TOPLEFT", 0, -34 - M.BAR_H - 22) f.line3:SetText("Health")
   f.hpVal = UI.Text(c, "small", "text") f.hpVal:SetPoint("LEFT", f.line3, "RIGHT", 4, 0)
   f.hpMax = UI.Text(c, "small", "muted") f.hpMax:SetPoint("LEFT", f.hpVal, "RIGHT", 2, 0)
@@ -452,7 +457,7 @@ function M:ShowPace()
   local f, p = self.frame, self.pace
   if not f or not f.pace then return end
   if not p then
-    f.xpFill:SetWidth(1) f.xpPct:SetText("") f.pace:SetText("")
+    f.xpFill:SetWidth(1) f.xpPct:SetText("") f.pace:SetText("") f.paceRate:SetText("")
     return
   end
   local frac = math.min(1, math.max(0, p.xp / p.max))
@@ -461,15 +466,18 @@ function M:ShowPace()
   local mine = tonumber(C.Readable(C.Call("UnitLevel", "player")))
   local nextLevel = (p.level or 0) + 1
   if mine and p.level and p.level >= mine then
-    f.pace:SetText(string.format("Level %d once you reach level %d (a pet can't pass you)", nextLevel, mine + 1))
+    f.pace:SetText(string.format("Waits for you to reach level %d", mine + 1))
+    f.paceRate:SetText("")
     return
   end
   local rate, sum = M.Rate(p, now())
   if rate <= 0 then
-    f.pace:SetText(string.format("Level %d in %s   |cff8f96a6no pet XP in the last 10 min|r", nextLevel, M.INFINITY))
+    f.pace:SetText(string.format("Level %d in %s", nextLevel, M.INFINITY))
+    f.paceRate:SetText("no XP in 10 min")
   else
-    f.pace:SetText(string.format("Level %d in about %s   |cff8f96a6%d XP in the last 10 min|r", nextLevel,
-      M.FormatTime((p.max - p.xp) / rate), sum))
+    local left = M.FormatTime((p.max - p.xp) / rate)
+    f.pace:SetText(string.format("Level %d in %s%s", nextLevel, left:find("^under") and "" or "about ", left))
+    f.paceRate:SetText(string.format("%d XP / 10 min", sum))
   end
 end
 
@@ -562,8 +570,8 @@ function M:Refresh(why)
     .. (d.loyalty and ("   Loyalty: " .. d.loyalty) or "")) or "")
   self.family = d.family
   if d.xp and d.xpMax and d.xpMax > 0 then
-    f.line2:SetText(string.format("XP %d / %d (%.0f%%), %d to level %d", d.xp, d.xpMax, d.xp / d.xpMax * 100,
-      d.xpMax - d.xp, (tonumber(d.level) or 0) + 1))
+    -- the percent is on the bar now (tidy-up 2026-12-06)
+    f.line2:SetText(string.format("XP %d / %d, %d to level %d", d.xp, d.xpMax, d.xpMax - d.xp, (tonumber(d.level) or 0) + 1))
   end
   self:TrackXP(d, now())
   self:ShowPace()
