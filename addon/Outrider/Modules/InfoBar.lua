@@ -3,7 +3,7 @@
 -- bag slots, durability, ammo (hunters), XP with rested and quest XP, clock,
 -- latency and frame rate. Display only: our own plain frame, never a Blizzard
 -- one. Hover a segment for detail; a click opens the matching page (bags open
--- Blizzard's own bags). Drag with Shift held to move it; the spot is saved
+-- Blizzard's own bags). Drag the grip on its left end to move it; the spot is saved
 -- per character. Refreshed once a second for the clock and latency.
 
 local _, ns = ...
@@ -88,6 +88,64 @@ function M.Net()
   return tonumber(world) or tonumber(home), fps and math.floor(fps + 0.5)
 end
 
+-- ------------------------------------------------------------------ level pace
+-- Time to the next level from the XP of the last 10 minutes, the same way the
+-- pet panel works it out: infinity when nothing came in (in town, AFK).
+M.PACE_WINDOW = 600
+M.PACE_MIN = 60
+M.INFINITY = "\226\136\158"
+
+local function now() return tonumber(C.Call("GetTime")) or 0 end
+
+function M:TrackXP(t)
+  local level = tonumber(readable(C.Call("UnitLevel", "player")))
+  local xp, max = tonumber(readable(C.Call("UnitXP", "player"))), tonumber(readable(C.Call("UnitXPMax", "player")))
+  if not (level and xp and max and max > 0) then return end
+  local p = self.pace
+  if not p then
+    self.pace = { since = t, gains = {}, xp = xp, max = max, level = level }
+    return
+  end
+  local gain = 0
+  if level > p.level then gain = math.max(0, p.max - p.xp) + xp
+  elseif level == p.level and xp > p.xp then gain = xp - p.xp end
+  if gain > 0 then p.gains[#p.gains + 1] = { t = t, xp = gain } end
+  p.xp, p.max, p.level = xp, max, level
+end
+
+-- XP per second over the window (older gains dropped) and the XP in it
+function M.Rate(p, t)
+  if not p then return 0, 0 end
+  local keep, sum = {}, 0
+  for _, g in ipairs(p.gains) do
+    if t - g.t <= M.PACE_WINDOW then keep[#keep + 1] = g sum = sum + g.xp end
+  end
+  p.gains = keep
+  local span = math.max(M.PACE_MIN, math.min(M.PACE_WINDOW, t - (p.since or t)))
+  return sum / span, sum
+end
+
+function M.FormatTime(secs)
+  if type(secs) ~= "number" or secs ~= secs or secs == math.huge or secs < 0 then return M.INFINITY end
+  if secs < 60 then return "under a minute" end
+  local mins = math.floor(secs / 60 + 0.5)
+  if mins < 60 then return mins .. " min" end
+  local h = math.floor(mins / 60)
+  if h >= 100 then return "100+ hours" end
+  return string.format("%dh %02dm", h, mins % 60)
+end
+
+-- "Level 35 in 25 min", "Level 35 in (infinity)"; the XP of the window second
+function M:ETA(t)
+  local pct, _, _, xp, need = M.XP()
+  if not pct then return nil end
+  local level = tonumber(readable(C.Call("UnitLevel", "player"))) or 1
+  local rate, sum = M.Rate(self.pace, t or now())
+  if rate <= 0 then return string.format("Level %d in %s", level + 1, M.INFINITY), 0, nil end
+  local secs = (need - xp) / rate
+  return string.format("Level %d in %s", level + 1, M.FormatTime(secs)), sum, secs
+end
+
 -- text for each segment (nil hides it)
 function M:Text(id)
   local s = self:Settings()
@@ -125,15 +183,14 @@ function M:Text(id)
     return string.format("Ammo %s%d|r", col, n)
   end
   if id == "xp" then
+    -- the level and the bar carry the percent; this is what sits beside them
     local pct, rested, quest, _, need, ready = M.XP()
     if not pct then return nil end
-    local t = string.format("XP %d%%", math.floor(pct))
-    if rested > 0 then t = t .. string.format(" |cff7fbfff+%d%% rested|r", math.floor(rested + 0.5)) end
-    if ready > 0 then t = t .. string.format(" |cff7fff7f+%d%% ready|r", math.floor(ready / need * 100 + 0.5))
-    elseif quest > 0 then t = t .. string.format(" |cffaaaaaa+%d%% in log|r", math.floor(quest / need * 100 + 0.5)) end
-    local pace = ns.QuestExtras and ns.QuestExtras:Pace()
-    if pace and pace.perHour then t = t .. string.format("  %d XP/h", math.floor(pace.perHour + 0.5)) end
-    return t
+    local t = {}
+    if rested > 0 then t[#t + 1] = string.format("|cff7fbfff+%d%% rested|r", math.floor(rested + 0.5)) end
+    if ready > 0 then t[#t + 1] = string.format("|cff7fff7f+%d%% ready|r", math.floor(ready / need * 100 + 0.5))
+    elseif quest > 0 then t[#t + 1] = string.format("|cffaaaaaa+%d%% in log|r", math.floor(quest / need * 100 + 0.5)) end
+    return table.concat(t, "  ")
   end
   if id == "clock" then return date("%H:%M") end
   if id == "net" then
@@ -212,14 +269,17 @@ function M:Tip(id, tt)
         tt:AddLine(xp + ready >= need and "Ready quests should get you at least to the next level." or
           string.format("Ready quests would put you at %.1f%% of this level.", (xp + ready) / need * 100), 0.5, 1, 0.5, true)
       end
+      local _, sum, secs = M:ETA()
+      if secs then
+        tt:AddLine(string.format("Last 10 minutes: %d XP, next level in about %s.", sum, M.FormatTime(secs)), 1, 1, 1, true)
+      else
+        tt:AddLine("No XP in the last 10 minutes: the time to level shows once you gain some.", 0.7, 0.7, 0.7, true)
+      end
       local pace = ns.QuestExtras and ns.QuestExtras:Pace()
       if pace then
         tt:AddLine(string.format("Session: +%d XP (since login/reload)", pace.gained or 0), 1, 1, 1)
         if pace.perHour then
           tt:AddLine(string.format("Active pace: %d XP/hour", math.floor(pace.perHour + 0.5)), 1, 1, 1)
-          if pace.secondsToLevel then tt:AddLine(string.format("At this pace: ~%d minutes to level", math.ceil(pace.secondsToLevel / 60)), 1, 1, 1) end
-        else
-          tt:AddLine("XP/hour: collecting at least 60 seconds of active gains", 0.7, 0.7, 0.7)
         end
       end
       local items
@@ -266,29 +326,111 @@ function M:Click(id)
 end
 
 -- ------------------------------------------------------------------ frame
+-- Look: a dark strip with a gold hairline, thin dividers between parts, and
+-- the level as a real bar (purple XP, blue rested, green quests ready).
+-- Move: drag the grip on the left (or Shift-drag anywhere); right-click the
+-- grip to put the bar back at the top. The spot is saved per character.
+M.H = 22
+M.BAR_W = 120
+M.BAR_H = 10
+
+local function saveSpot(f)
+  f:StopMovingOrSizing()
+  local point, _, rel, x, y = f:GetPoint(1)
+  M:Settings().point = { point, rel, x, y }
+end
+
+local function tex(parent, layer, r, g, b, a)
+  local t = parent:CreateTexture(nil, layer)
+  t:SetColorTexture(r, g, b, a or 1)
+  return t
+end
+
+function M:BuildGrip(f)
+  local g = CreateFrame("Button", nil, f)
+  g:SetSize(14, M.H)
+  g:SetPoint("LEFT", f, "LEFT", 0, 0)
+  g:RegisterForDrag("LeftButton")
+  g:RegisterForClicks("RightButtonUp")
+  for row = 0, 2 do
+    for col = 0, 1 do
+      local d = tex(g, "ARTWORK", 0.56, 0.59, 0.65, 0.9)
+      d:SetSize(2, 2)
+      d:SetPoint("CENTER", g, "CENTER", col * 4 - 2, (1 - row) * 4)
+    end
+  end
+  g:SetScript("OnDragStart", function() f:StartMoving() end)
+  g:SetScript("OnDragStop", function() saveSpot(f) end)
+  g:SetScript("OnClick", function() M:Settings().point = nil M:Place() end)
+  g:SetScript("OnEnter", function(self)
+    local tt = rawget(_G, "GameTooltip")
+    if not tt then return end
+    tt:SetOwner(self, "ANCHOR_BOTTOM")
+    tt:AddLine("Info bar", 1, 0.82, 0)
+    tt:AddLine("Drag to move it anywhere.", 1, 1, 1)
+    tt:AddLine("Right-click: back to the top of the screen.", 0.6, 0.6, 0.6)
+    tt:Show()
+  end)
+  g:SetScript("OnLeave", function() local tt = rawget(_G, "GameTooltip") if tt then tt:Hide() end end)
+  f.grip = g
+end
+
+-- the level bar inside the XP part
+function M:BuildLevel(b)
+  local UI = ns.UI
+  b.lv = UI.Text(b, "small", "gold")
+  b.lv:SetPoint("LEFT", b, "LEFT", 8, 0)
+  b.track = tex(b, "BACKGROUND", 0, 0, 0, 0.6)
+  b.track:SetSize(M.BAR_W, M.BAR_H)
+  b.edge = tex(b, "BORDER", 0.149, 0.169, 0.212, 1)
+  b.edge:SetPoint("TOPLEFT", b.track, "TOPLEFT", -1, 1)
+  b.edge:SetPoint("BOTTOMRIGHT", b.track, "BOTTOMRIGHT", 1, -1)
+  b.edge:SetDrawLayer("BACKGROUND", -1)
+  b.ready = tex(b, "ARTWORK", 0.35, 0.80, 0.35, 0.55)
+  b.rested = tex(b, "ARTWORK", 0.30, 0.55, 1.00, 0.55)
+  b.rested:SetDrawLayer("ARTWORK", 1)
+  b.fill = tex(b, "ARTWORK", 0.58, 0.35, 0.85, 1)
+  b.fill:SetDrawLayer("ARTWORK", 2)
+  for _, t in ipairs({ b.ready, b.rested, b.fill }) do t:SetHeight(M.BAR_H) end
+  b.pct = UI.Text(b, "small", "text")
+  b.pct:SetPoint("CENTER", b.track, "CENTER", 0, 0)
+  b.eta = b:CreateFontString(nil, "OVERLAY")
+  if not pcall(b.eta.SetFont, b.eta, "Fonts\\ARIALN.TTF", 13, "") then b.eta = UI.Text(b, "small", "text") end
+  b.eta:SetTextColor(0.85, 0.87, 0.9)
+end
+
 function M:Build()
   if self.frame then return self.frame end
   local UI, Theme = ns.UI, ns.Theme
   local f = CreateFrame("Frame", "Outrider_InfoBar", UIParent, Theme:BackdropTemplate())
-  f:SetHeight(20)
-  f:SetFrameStrata("LOW")
+  f:SetHeight(M.H)
+  f:SetFrameStrata("MEDIUM")
   Theme:ApplyPanel(f, "bg", "border")
+  if f.SetBackdropColor then f:SetBackdropColor(0.04, 0.045, 0.06, 0.92) end
+  local line = tex(f, "BORDER", 0.831, 0.659, 0.290, 0.55)
+  line:SetHeight(1)
+  line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
+  line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
   f:SetMovable(true)
+  f:SetClampedToScreen(true)
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) if C.Call("IsShiftKeyDown") then self:StartMoving() end end)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, rel, x, y = self:GetPoint(1)
-    M:Settings().point = { point, rel, x, y }
-  end)
-  f.segs = {}
+  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) saveSpot(self) end)
+  self:BuildGrip(f)
+  f.segs, f.dividers = {}, {}
   for i, id in ipairs(M.ORDER) do
     local b = CreateFrame("Button", nil, f)
-    b:SetHeight(20)
+    b:SetHeight(M.H)
     b.text = UI.Text(b, "small", "text")
     b.text:SetPoint("CENTER")
     b.id = id
+    if id == "xp" then self:BuildLevel(b) end
+    b.hl = tex(b, "HIGHLIGHT", 1, 1, 1, 0.06)
+    b.hl:SetAllPoints(b)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function() if C.Call("IsShiftKeyDown") then f:StartMoving() end end)
+    b:SetScript("OnDragStop", function() saveSpot(f) end)
     b:SetScript("OnEnter", function(self)
       local tt = rawget(_G, "GameTooltip")
       if not tt then return end
@@ -299,6 +441,9 @@ function M:Build()
     b:SetScript("OnLeave", function() local tt = rawget(_G, "GameTooltip") if tt then tt:Hide() end end)
     b:SetScript("OnClick", function(self) ns.Safe("infobar:click", M.Click, M, self.id) end)
     f.segs[i] = b
+    local d = tex(f, "ARTWORK", 0.149, 0.169, 0.212, 1)
+    d:SetSize(1, M.H - 8)
+    f.dividers[i] = d
   end
   f.elapsed = 0
   f:SetScript("OnUpdate", function(self, dt)
@@ -320,26 +465,85 @@ function M:Place()
   else f:SetPoint("TOP", UIParent, "TOP", 0, -2) end
 end
 
+local function width(fs, fallback)
+  local w = fs.GetStringWidth and fs:GetStringWidth()
+  return type(w) == "number" and w > 0 and w or fallback
+end
+
+-- lay out the level part; returns its width
+function M:LayoutLevel(b, extra)
+  local pct, rested, _, xp, need, ready = M.XP()
+  if not pct then return nil end
+  local level = tonumber(readable(C.Call("UnitLevel", "player"))) or 1
+  b.lv:SetText("Lv " .. level)
+  local x = 8 + width(b.lv, 34) + 6
+  b.track:ClearAllPoints()
+  b.track:SetPoint("LEFT", b, "LEFT", x, 0)
+  local function seg(t, from, to)
+    from, to = math.max(0, math.min(1, from)), math.max(0, math.min(1, to))
+    if to - from <= 0.001 then t:Hide() return end
+    t:ClearAllPoints()
+    t:SetPoint("LEFT", b.track, "LEFT", M.BAR_W * from, 0)
+    t:SetWidth(math.max(1, M.BAR_W * (to - from)))
+    t:Show()
+  end
+  local done = xp / need
+  seg(b.fill, 0, done)
+  seg(b.rested, done, done + rested / 100)
+  seg(b.ready, done, done + ready / need)
+  b.pct:SetText(string.format("%.1f%%", pct))
+  x = x + M.BAR_W + 8
+  b.text:ClearAllPoints()
+  b.text:SetText(extra or "")
+  if extra and extra ~= "" then
+    b.text:SetPoint("LEFT", b, "LEFT", x, 0)
+    x = x + width(b.text, 60) + 8
+  end
+  local eta, _, secs = self:ETA()
+  b.eta:SetText(eta or "")
+  if secs then b.eta:SetTextColor(0.85, 0.87, 0.9) else b.eta:SetTextColor(0.56, 0.59, 0.65) end
+  b.eta:ClearAllPoints()
+  b.eta:SetPoint("LEFT", b, "LEFT", x, 0)
+  return x + width(b.eta, 90) + 8
+end
+
 function M:Update()
   local f = self.frame
   if not f then return end
-  local x = 8
-  for _, b in ipairs(f.segs) do
+  local x, shown = 16, 0
+  for i, b in ipairs(f.segs) do
     local ok, text = pcall(self.Text, self, b.id)
+    local w
     if ok and text then
-      b.text:SetText(text)
-      local w = (b.text.GetStringWidth and b.text:GetStringWidth()) or 60
-      w = (type(w) == "number" and w > 0 and w or 60) + 16
+      if b.id == "xp" then
+        local lok, lw = pcall(self.LayoutLevel, self, b, text)
+        w = lok and lw or nil
+      else
+        b.text:SetText(text)
+        w = width(b.text, 60) + 18
+      end
+    end
+    local d = f.dividers[i]
+    if w then
+      if shown > 0 then
+        d:ClearAllPoints()
+        d:SetPoint("LEFT", f, "LEFT", x, 0)
+        d:Show()
+      else
+        d:Hide()
+      end
       b:SetWidth(w)
       b:ClearAllPoints()
       b:SetPoint("LEFT", f, "LEFT", x, 0)
       x = x + w
+      shown = shown + 1
       b:Show()
     else
+      d:Hide()
       b:Hide()
     end
   end
-  f:SetWidth(x + 8)
+  f:SetWidth(x + 6)
 end
 
 function M:Apply()
@@ -353,7 +557,9 @@ function M:Apply()
 end
 
 function M:OnEnable()
-  self:On("PLAYER_ENTERING_WORLD", function(mod) mod:Apply() end)
+  self:On("PLAYER_ENTERING_WORLD", function(mod) mod:TrackXP(now()) mod:Apply() end)
+  self:On("PLAYER_XP_UPDATE", function(mod) mod:TrackXP(now()) end)
+  self:On("PLAYER_LEVEL_UP", function(mod) mod:TrackXP(now()) end)
   for _, e in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "QUEST_LOG_UPDATE" }) do
     self:On(e, function(mod) if mod.frame and mod.frame:IsShown() then mod:Update() end end)
   end
@@ -366,7 +572,7 @@ function M:Activity()
   return self:Settings().shown and "info bar shown" or "info bar hidden"
 end
 
-ns.AddCommand("bar", "the info bar: /ride bar on|off|reset (Shift-drag it to move)", function(arg)
+ns.AddCommand("bar", "the info bar: /ride bar on|off|reset (drag the grip on its left end to move it)", function(arg)
   arg = tostring(arg or ""):lower()
   local s = M:Settings()
   if arg == "on" or arg == "off" then s.shown = arg == "on"

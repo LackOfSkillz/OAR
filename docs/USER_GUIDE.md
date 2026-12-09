@@ -170,7 +170,7 @@ With the auction house open, Outrider's shopping window sits beside it: a menu o
 - **Find bar.** One search box for everything (key binding Outrider: Find, or /ride find).
 - **Census.** Who's playing on your realm: most common level, class, race and profession, and the highest level seen. Players you see are counted as you play; Search the next group (or its key binding) sends one /who search a press, top level first: 13 presses cover every level, more presses add detail where 50+ players share a level. Professions come only from links in chat. Kept 30 days, on this PC only. /ride census.
 - **Players & guilds.** Find any player Outrider has counted (name, guild, zone, class or level) and click to whisper them (opens the chat box, you send), invite them to your group, or to your guild if your rank can. A catalog of every guild seen with members, levels and where they play. Search a guild or your zone with one /who per press.
-- **Info bar.** A thin strip at the top of the screen: gold (hover for every character's), free bag slots, durability (warns on your worst item), ammo, XP with rested XP and what your quest log is worth, clock, latency and frame rate. Click gold, bags, durability or XP to open the matching page. Shift-drag to move; Settings picks the parts. /ride bar on|off|reset.
+- **Info bar.** A thin strip at the top of the screen: gold (hover for every character's), free bag slots, durability (warns on your worst item), ammo, your level as a bar (purple XP, blue rested, green quests ready to hand in) with the time to the next level from the XP of the last 10 minutes (an infinity sign when none came in), clock, latency and frame rate. Click gold, bags, durability or XP to open the matching page. Drag the dotted grip on its left end to move it anywhere, right-click the grip to put it back at the top; Settings picks the parts. /ride bar on|off|reset.
 - **My characters.** Every character at a glance: level, gold, rested XP (it keeps growing offline, faster in an inn), free bag slots, durability, ammo, professions, where and when last seen. Updated whenever you play them.
 - **Dungeon lockouts and runs.** Classic allows 5 new instances an hour and 30 a day per account. My characters counts the ones you enter and says when the next slot frees (an estimate). Every run is timed with the XP, kills and gold it gave. /ride runs.
 - **Map extras.** Dungeon and raid entrances, portals, boats and zeppelins, and guildmates who share their location show as pins on the world map and minimap (Map pins tab on Map and places picks which).
@@ -240,7 +240,7 @@ Type each after `/ride` (or `/outrider`). In game, the All commands page lists t
 | `/ride auctions` | auctions bags\|owned\|history\|cancel <auctionID>  review and cancel your auctions |
 | `/ride bags` | bags [open\|close]  categorized inventory browser |
 | `/ride bagswap` | put the biggest spare bag in your bags in place of your smallest (moves the items for you) |
-| `/ride bar` | the info bar: /ride bar on\|off\|reset (Shift-drag it to move) |
+| `/ride bar` | the info bar: /ride bar on\|off\|reset (drag the grip on its left end to move it) |
 | `/ride bossloot` | bossloot <boss name>  known boss drops, with wishlist markers |
 | `/ride bossnotes` | bossnotes list\|show <name>\|set <name> :: <notes>\|clear <name>\|timeline |
 | `/ride buffs` | on\|off  the missing-buffs row above your action bars |
