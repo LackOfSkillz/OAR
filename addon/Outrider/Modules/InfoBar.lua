@@ -100,7 +100,11 @@ local function now() return tonumber(C.Call("GetTime")) or 0 end
 function M:TrackXP(t)
   local level = tonumber(readable(C.Call("UnitLevel", "player")))
   local xp, max = tonumber(readable(C.Call("UnitXP", "player"))), tonumber(readable(C.Call("UnitXPMax", "player")))
-  if not (level and xp and max and max > 0) then return end
+  if not (level and xp and max and max > 0) then
+    self.hiddenReads = (self.hiddenReads or 0) + 1
+    if self.hiddenReads == 1 then self:Info("XP read came back unreadable (combat?); counted when readable again") end
+    return
+  end
   local p = self.pace
   if not p then
     self.pace = { since = t, gains = {}, xp = xp, max = max, level = level }
@@ -136,10 +140,29 @@ function M.FormatTime(secs)
 end
 
 -- "Level 35 in 25 min", "Level 35 in (infinity)"; the XP of the window second
+-- The XP numbers can come back unreadable in combat (secret values; the
+-- session tracker saw the same, 2026-11-19). Bug 2026-12-09: the bar then
+-- skipped those kills and the time to level stopped moving. Now the last good
+-- numbers stay on the bar, and the 1-second refresh samples XP again, so a
+-- kill read as secret is counted as soon as the numbers are readable.
+function M:LevelState()
+  local pct, rested, quest, xp, need, ready = M.XP()
+  local level = tonumber(readable(C.Call("UnitLevel", "player")))
+  if pct then
+    self.lastLevel = { pct = pct, rested = rested, quest = quest, xp = xp, need = need, ready = ready, level = level }
+    return self.lastLevel
+  end
+  local maxLevel = tonumber(readable(C.Call("GetMaxPlayerLevel"))) or 60
+  if level and level >= maxLevel then self.lastLevel = nil end
+  return self.lastLevel
+end
+
 function M:ETA(t)
-  local pct, _, _, xp, need = M.XP()
-  if not pct then return nil end
-  local level = tonumber(readable(C.Call("UnitLevel", "player"))) or 1
+  local st = self:LevelState()
+  if not st then return nil end
+  local xp, need = st.xp, st.need
+  if self.pace and self.pace.level == st.level and self.pace.xp > xp then xp = self.pace.xp end
+  local level = st.level or 1
   local rate, sum = M.Rate(self.pace, t or now())
   if rate <= 0 then return string.format("Level %d in %s", level + 1, M.INFINITY), 0, nil end
   local secs = (need - xp) / rate
@@ -184,8 +207,9 @@ function M:Text(id)
   end
   if id == "xp" then
     -- the level and the bar carry the percent; this is what sits beside them
-    local pct, rested, quest, _, need, ready = M.XP()
-    if not pct then return nil end
+    local st = self:LevelState()
+    if not st then return nil end
+    local rested, quest, need, ready = st.rested, st.quest, st.need, st.ready
     local t = {}
     if rested > 0 then t[#t + 1] = string.format("|cff7fbfff+%d%% rested|r", math.floor(rested + 0.5)) end
     if ready > 0 then t[#t + 1] = string.format("|cff7fff7f+%d%% ready|r", math.floor(ready / need * 100 + 0.5))
@@ -472,9 +496,10 @@ end
 
 -- lay out the level part; returns its width
 function M:LayoutLevel(b, extra)
-  local pct, rested, _, xp, need, ready = M.XP()
-  if not pct then return nil end
-  local level = tonumber(readable(C.Call("UnitLevel", "player"))) or 1
+  local st = self:LevelState()
+  if not st then return nil end
+  local pct, rested, xp, need, ready = st.pct, st.rested, st.xp, st.need, st.ready
+  local level = st.level or 1
   b.lv:SetText("Lv " .. level)
   local x = 8 + width(b.lv, 34) + 6
   b.track:ClearAllPoints()
@@ -510,6 +535,7 @@ end
 function M:Update()
   local f = self.frame
   if not f then return end
+  self:TrackXP(now())
   local x, shown = 16, 0
   for i, b in ipairs(f.segs) do
     local ok, text = pcall(self.Text, self, b.id)

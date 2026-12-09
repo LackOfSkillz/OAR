@@ -119,6 +119,37 @@ T.describe("info bar level bar and moving (2026-12-09)", function()
     T.eq(M:Settings().point, nil)
   end)
 
+  T.it("XP hidden in combat is counted once readable; the bar keeps the last numbers (bug 2026-12-09)", function()
+    local game, ns, M = start()
+    game.xp, game.xpMax = 0, 3000
+    M.pace = nil
+    game.clock = 1000
+    M:TrackXP(game.clock)
+    game.xp = 300
+    game.clock = 1060
+    M:TrackXP(game.clock)                         -- fight 1, readable
+    T.eq(#M.pace.gains, 1)
+    M:Update()
+    local real = 600
+    game.xp = { __secret = true }         -- fight 2: the kill lands while XP is secret
+    game.clock = 1120
+    M:TrackXP(game.clock)
+    T.eq(#M.pace.gains, 1, "nothing counted from a secret read")
+    M:Update()                            -- the bar still shows the last good numbers
+    local b
+    for _, s in ipairs(M.frame.segs) do if s.id == "xp" then b = s end end
+    T.ok(b:IsShown())
+    T.eq(b.pct:GetText(), "10.0%")
+    game.clock = 1130
+    game.xp = real                        -- combat over: the 1-second refresh catches up
+    M:Update()
+    T.eq(#M.pace.gains, 2)
+    T.eq(M.pace.gains[2].xp, 300)
+    local eta = M:ETA(1150)
+    T.ok(not eta:find(M.INFINITY, 1, true), eta)
+    T.eq(#ns.Errors.list, 0)
+  end)
+
   T.it("formats times", function()
     local _, _, M = start()
     T.eq(M.FormatTime(30), "under a minute")
