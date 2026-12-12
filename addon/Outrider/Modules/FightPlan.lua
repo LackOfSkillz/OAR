@@ -136,9 +136,30 @@ local function resolve(brackets)
   return out
 end
 
+-- A line for one kind of main hand (the rogue Strike key's opener: hand =
+-- "Daggers" or "!Daggers"). The main hand's type is read when the keys are
+-- written (they are rewritten when it changes); not known yet or no weapon:
+-- the lines for any weapon ("!Daggers") stay.
+function M.MainHandType()
+  local link = C.Call("GetInventoryItemLink", "player", 16)
+  if not link then return nil end
+  local info = C.ItemInfo(link)
+  return info and info.subclass or nil
+end
+local function handFits(sl)
+  if not sl.hand then return true end
+  local dagger = M.MainHandType() == "Daggers"
+  if sl.hand == "Daggers" then return dagger end
+  if sl.hand == "!Daggers" then return not dagger end
+  return true
+end
+M.HandFits = handFits
+
 local function allKnown(slots)
   for _, sl in ipairs(slots) do
-    for _, sp in ipairs(sl.spells or {}) do if not known(sp) then return false end end
+    if handFits(sl) then
+      for _, sp in ipairs(sl.spells or {}) do if not known(sp) then return false end end
+    end
   end
   return true
 end
@@ -191,7 +212,7 @@ function M:Lines(kind, add)
     for i = #list, 1, -1 do list[i] = nil end
   end
   for _, sl in ipairs(slots) do
-    local skip = false
+    local skip = not handFits(sl)
     -- a line naming its buff without requiring it (the hunter's pre-pull Hawk)
     if sl.aura and F.AuraOn(sl.aura) then skip = true end
     if sl.kind == "buff" then

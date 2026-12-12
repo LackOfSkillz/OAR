@@ -199,7 +199,7 @@ T.describe("fight plans: rogue Stealth on the Fight key", function()
     -- 2026-11-19 in game: the Backstab line pushed it over 255 and the builder line was dropped
     T.contains(fight, "/castsequence reset=target Sinister Strike")
     T.eq(#dropped, 0, "nothing left out")
-    T.contains(ns.HunterFight:Body("melee"), "/cast [nocombat,nostealth] Stealth;[stealth] Pick Pocket")
+    T.contains(ns.HunterFight:Body("melee"), "/castsequence [stealth,harm,nomod] reset=target Pick Pocket,Sinister Strike")
     T.eq(#ns.Errors.list, 0)
   end)
   T.it("the Pull key uses whatever ranged weapon is on: throwing knives or a bow (unlearned shots drop out)", function()
@@ -354,5 +354,120 @@ T.describe("fight plans: forms and stances", function()
     local _, ns, F = char("WARRIOR", 10, { "Heroic Strike", "Charge", "Rend", "Battle Shout", "Battle Stance" })
     T.contains(F:Body("pull"), "[nocombat,stance:1] Charge;[nocombat] Battle Stance")
     T.eq(#ns.Errors.list, 0)
+  end)
+end)
+
+T.describe("fight plans: rogue Strike key picks and opens from Stealth (Gary, 2026-12-12)", function()
+  local ALL = { "Sinister Strike", "Eviscerate", "Stealth", "Backstab", "Pick Pocket", "Gouge", "Evasion", "Slice and Dice", "Sprint", "Kick",
+    "Garrote", "Ambush", "Riposte", "Rupture", "Vanish", "Shank", "Cold Blood", "Ghostly Strike", "Cheap Shot", "Blade Flurry",
+    "Hemorrhage", "Kidney Shot", "Blind", "Adrenaline Rush", "Mutilate", "Sap" }
+  local function rogue(level, spells, weapon, talents)
+    local game = mock.new({ class = "ROGUE", level = level, race = "Orc" })
+    game.spells = sp(spells)
+    game.talents = talents or {}
+    if weapon then
+      game.items = { [2092] = { name = "Weapon", itemSubType = weapon } }
+      game.worn = { [16] = 2092 }
+    end
+    local ns = game:loadAddon()
+    game:login()
+    return ns, game
+  end
+  local function learned(level)
+    local out = {}
+    local learn = { ["Sinister Strike"] = 1, Eviscerate = 1, Stealth = 1, Backstab = 4, ["Pick Pocket"] = 4, Evasion = 8, Kick = 12,
+      Garrote = 14, Ambush = 18, ["Cheap Shot"] = 26 }
+    for n, lv in pairs(learn) do if lv <= level then out[#out + 1] = n end end
+    return out
+  end
+
+  local function ns_body(ns) return (ns.HunterFight:Body("melee")) end
+
+  T.it("a dagger at 4: the nearest enemy, then Pick Pocket, then Backstab; no Stealth line (the stealth bar has its own)", function()
+    local ns = rogue(4, learned(4), "Daggers")
+    local strike = ns.HunterFight:Body("melee")
+    T.no(strike:find("/cast [nocombat,nostealth] Stealth", 1, true), "Stealth stays on its own button")
+    local b = strike:find("/castsequence [stealth,harm,nomod] reset=target Pick Pocket,Backstab", 1, true)
+    local c = strike:find("/targetenemy [noharm][dead]", 1, true)
+    T.ok(b and c and b < c, "the sequence, then the targeting line last (targeting takes its own press): " .. strike)
+    T.contains(strike, "/cast [mod:shift]Backstab")
+    T.no(strike:find("Sap", 1, true), "no Sap clause before Sap is learned")
+    T.no(strike:find("Sinister Strike", 1, true), "the no-dagger lines are left out with a dagger")
+    T.ok(#strike <= 255, #strike .. " characters")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
+  T.it("modifiers grow with the spellbook: Shift opens now, Ctrl Cheap Shot or Garrote, Alt Sap", function()
+    local spells = learned(26)
+    spells[#spells + 1] = "Sap"
+    local strike = ns_body(rogue(26, spells, "Daggers"))
+    T.contains(strike, "/cast [mod:shift]Ambush;[mod:ctrl]Cheap Shot;[mod:ctrl]Garrote;[mod:alt]Sap")
+    strike = ns_body(rogue(14, learned(14), "Daggers"))
+    T.contains(strike, "/cast [mod:shift]Backstab;[mod:ctrl]Garrote")
+    strike = ns_body(rogue(26, learned(26), "One-Handed Swords"))
+    T.contains(strike, "/cast [mod:shift]Cheap Shot;[mod:ctrl]Garrote")
+  end)
+
+  T.it("grows with the rogue: Ambush at 18 with a dagger; Garrote at 14 and Cheap Shot at 26 without", function()
+    T.contains(ns_body(rogue(18, learned(18), "Daggers")), "Pick Pocket,Ambush")
+    T.contains(ns_body(rogue(14, learned(14), "Daggers")), "Pick Pocket,Backstab")
+    T.contains(ns_body(rogue(14, learned(14), "One-Handed Swords")), "Pick Pocket,Garrote")
+    T.contains(ns_body(rogue(26, learned(26), "One-Handed Swords")), "Pick Pocket,Cheap Shot")
+    T.contains(ns_body(rogue(10, learned(10), "One-Handed Maces")), "Pick Pocket,Sinister Strike")
+  end)
+
+  T.it("Cold Blood and Premeditation join before the opener once learned, never before", function()
+    local strike = ns_body(rogue(26, learned(26), "Daggers"))
+    T.no(strike:find("Cold Blood", 1, true), "not learned: no line")
+    -- one talent each (a build with both is full: Premeditation goes first)
+    for _, talent in ipairs({ "Cold Blood", "Premeditation" }) do
+      local spells = learned(30)
+      spells[#spells + 1] = talent
+      strike = ns_body(rogue(30, spells, "Daggers"))
+      local at = strike:find("/cast [stealth,harm,nomod] " .. talent, 1, true)
+      local seq = strike:find("Pick Pocket,Ambush", 1, true)
+      T.ok(at and seq and at < seq, talent .. ": " .. strike)
+      T.ok(#strike <= 255, #strike .. " characters")
+    end
+  end)
+
+  T.it("a spell not trained yet keeps the opener before it (level 18 without Ambush: Backstab)", function()
+    local spells = learned(18)
+    for i = #spells, 1, -1 do if spells[i] == "Ambush" then table.remove(spells, i) end end
+    local strike = ns_body(rogue(18, spells, "Daggers"))
+    T.contains(strike, "Pick Pocket,Backstab")
+    T.no(strike:find("Ambush", 1, true), "no Ambush before it is trained")
+  end)
+
+  T.it("before 4: the nearest enemy, then Sinister Strike from Stealth; no Pick Pocket", function()
+    local strike = ns_body(rogue(2, learned(2), "Daggers"))
+    T.contains(strike, "/cast [stealth,harm] Sinister Strike")
+    T.contains(strike, "/targetenemy [noharm][dead]")
+    T.no(strike:find("Pick Pocket", 1, true), "Pick Pocket comes at 4")
+  end)
+
+  T.it("in combat the key keeps Kick and Evasion; every level and build fits 255 with the opener lines whole", function()
+    T.contains(ns_body(rogue(12, learned(12), "Daggers")), "Kick")
+    for _, weapon in ipairs({ "Daggers", "One-Handed Swords" }) do
+      for _, tree in ipairs({ 0, 1, 2, 3 }) do
+        for _, level in ipairs({ 1, 4, 8, 12, 14, 18, 26, 40, 60 }) do
+          local talents = {}
+          for t = 1, 3 do talents[t] = { name = "t" .. t, talents = points(t == tree and math.max(0, level - 9) or 0) } end
+          local ns = rogue(level, ALL, weapon, talents)
+          for _, mode in ipairs({ "pve", "pvp" }) do
+            ns.FightPlan:Settings().mode = mode
+            local strike, dropped = ns.HunterFight:Body("melee")
+            local where = ("%s tree %d level %d %s"):format(weapon, tree, level, mode)
+            T.contains(strike, "/targetenemy [noharm][dead]", where)
+            if level >= 4 then T.contains(strike, "reset=target Pick Pocket,", where) end
+            -- a crowded PvP key may drop Evasion; the sneak lines always stay
+            local gone = table.concat(dropped, "; ")
+            T.no(gone:find("Pick Pocket", 1, true) or gone:find("targetenemy", 1, true), where .. ": dropped " .. gone)
+            T.ok(#strike <= 255, where .. " is " .. #strike)
+          end
+          T.eq(#ns.Errors.list, 0)
+        end
+      end
+    end
   end)
 end)

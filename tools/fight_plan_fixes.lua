@@ -637,6 +637,95 @@ local function hunterPet(list)
   end
 end
 
+-- 10. Rogue Strike key: pick, then open (Gary, 2026-12-12: "pickpocket and
+-- then backstab that grows with the rogue, and any other abilities that would
+-- be cool for opening an attack from stealth"; Stealth itself stays on its own
+-- button: the action bar swaps to the stealth bar, where this key sits).
+-- Sneaking, one press per step: with no target, the nearest enemy; Pick
+-- Pocket; the opener. The opener grows with level and follows the main hand
+-- (the keys are rewritten when it changes, HunterFight PLAYER_EQUIPMENT_CHANGED):
+-- a dagger opens with Backstab (4), then Ambush (18, the stronger opener from
+-- the same spot behind the mob); anything else with Sinister Strike, Garrote
+-- (14), then Cheap Shot (26). Learn levels: the catalog's learn table
+-- (Warcraft Tavern). Modifiers, each only once the spell is in the spellbook
+-- (FightPlan.KnownLine drops the clauses for spells not learned):
+--   Shift: open now, no Pick Pocket (beasts have no pockets, and a refused
+--          Pick Pocket holds the sequence);
+--   Ctrl:  the other opener: Cheap Shot (stun), else Garrote (bleed);
+--   Alt:   Sap.
+-- From 18 (Gary: "and anything else that should be added as the rogue
+-- grows"), before the opener, each once it is in the spellbook: Cold Blood
+-- (Assassination, 25: the opener crits) and Premeditation (Subtlety talent:
+-- two combo points first). Both are off the global cooldown and cast on the
+-- Pick Pocket press, so the opener press gets their effect; they are the
+-- first lines to go when the key is full.
+-- In combat the key keeps its Kick and Evasion lines.
+local function rogueOpener(hand, level)
+  if hand == "Daggers" then
+    if level >= 18 then return "Ambush" elseif level >= 4 then return "Backstab" end
+    return "Sinister Strike"
+  end
+  if level >= 26 then return "Cheap Shot" elseif level >= 14 then return "Garrote" end
+  return "Sinister Strike"
+end
+
+local function rogueSneak(list)
+  local target = S("/targetenemy [noharm][dead]", {}, "target", 1, "no target: the press picks the nearest enemy (Pick Pocket comes on the next press)")
+  local cold = S("/cast [stealth,harm,nomod] Cold Blood", {}, "cooldown", 4, "Cold Blood (Assassination): the opener is a sure crit")
+  local premed = S("/cast [stealth,harm,nomod] Premeditation", {}, "cooldown", 4, "Premeditation (Subtlety): two combo points before the opener")
+  local function sneak(level)
+    local out = {}
+    if level >= 18 then out[1] = cold out[2] = premed end
+    for _, hand in ipairs({ "Daggers", "!Daggers" }) do
+      local op = rogueOpener(hand, level)
+      local with = hand == "Daggers" and "with a dagger" or "without a dagger"
+      local mods = "[mod:shift]" .. op
+      for _, alt in ipairs({ "Cheap Shot", "Garrote" }) do
+        if alt ~= op then mods = mods .. ";[mod:ctrl]" .. alt end
+      end
+      mods = mods .. ";[mod:alt]Sap"
+      local mod = S("/cast " .. mods, { op }, "opener", 2,
+        "Shift: open with " .. op .. " now, no Pick Pocket (beasts have no pockets); Ctrl: Cheap Shot (stun) or Garrote (bleed); Alt: Sap (" .. with .. ")")
+      mod.hand = hand
+      if level >= 4 then
+        local seq = S("/castsequence [stealth,harm,nomod] reset=target Pick Pocket," .. op, { "Pick Pocket", op }, "opener", 1,
+          "sneaking with a target: Pick Pocket, then the next press opens with " .. op .. " (" .. with .. ")")
+        seq.hand = hand
+        out[#out + 1] = mod
+        out[#out + 1] = seq
+      elseif hand == "Daggers" then
+        -- before 4 every weapon opens with Sinister Strike: one line, no hand
+        out[#out + 1] = S("/cast [stealth,harm] Sinister Strike", { "Sinister Strike" }, "opener", 1, "sneaking with a target: open with Sinister Strike")
+      end
+    end
+    out[#out + 1] = target
+    return out
+  end
+  -- the combat lines of the newest original bracket at each level
+  local function combatAt(level)
+    local best
+    for _, b in ipairs(list) do if b.from <= level and (not best or b.from > best.from) then best = b end end
+    local out = {}
+    for _, sl in ipairs(best and best.slots or {}) do
+      if not (sl.line or ""):find("Stealth", 1, true) then out[#out + 1] = sl end
+    end
+    return out
+  end
+  local levels = { 1, 4, 14, 18, 26 }
+  for _, b in ipairs(list) do levels[#levels + 1] = b.from end
+  table.sort(levels)
+  local out, seen = {}, {}
+  for _, lv in ipairs(levels) do
+    if not seen[lv] then
+      seen[lv] = true
+      local slots = sneak(lv)
+      for _, sl in ipairs(combatAt(lv)) do slots[#slots + 1] = sl end
+      out[#out + 1] = { from = lv, slots = slots }
+    end
+  end
+  return out
+end
+
 return function(catalog)
   local n = 0
   for cls, c in pairs(catalog) do
@@ -651,6 +740,7 @@ return function(catalog)
             if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
             if cls == "WARRIOR" and key == "ranged" then warriorPull(r) end
             if cls == "MAGE" and key == "ranged" and modeName == "pve" then mage(specName, r) end
+            if cls == "ROGUE" and key == "utility" then r = rogueSneak(r) end
             if cls == "HUNTER" and modeName == "pve" then
               if key == "ranged" and specName == "bm" then r = hunterFight() end
               if key == "melee" then hunterStrike(r) end
