@@ -137,6 +137,7 @@ Modules\AuctionSearch.lua
 Modules\Disenchant.lua
 Modules\Talents.lua
 Modules\Dossier.lua
+Modules\Review.lua
 Modules\TalentLab.lua
 Modules\TalentStats.lua
 Modules\TalentSim.lua
@@ -316,6 +317,7 @@ UI\Pages\Kit.lua
 UI\Pages\Home.lua
 UI\Pages\World.lua
 UI\Pages\Character.lua
+UI\Pages\Review.lua
 UI\Pages\Gold.lua
 UI\Pages\WhatNow.lua
 UI\Pages\Social.lua

@@ -109,6 +109,19 @@ function M.Stats()
   return s
 end
 
+-- an item's bonuses (+2 Agility, weapon DPS...): only readable numbers
+local function statsOf(link)
+  local GS = ns.GearScore
+  local raw = GS and GS.Stats and GS.Stats(link) or {}
+  local out
+  for k, v in pairs(raw) do
+    v = tonumber(C.Readable(v))
+    if v and v ~= 0 then out = out or {} out[k] = v end
+  end
+  return out
+end
+M.StatsOf = statsOf
+
 function M.Gear()
   local out = {}
   for slot = 1, 19 do
@@ -118,7 +131,7 @@ function M.Gear()
       local d = nums("GetInventoryItemDurability", slot)
       out[slot] = { slot = M.SLOTS[slot], link = link, id = idOf(link), name = info.name or linkName(link), ilvl = itemLevel(link, info),
         quality = info.quality, type = info.subclass, equip = info.equipLoc,
-        dura = d and d[1], duraMax = d and d[2] }
+        dura = d and d[1], duraMax = d and d[2], stats = statsOf(link) }
     end
   end
   return out
@@ -314,6 +327,33 @@ function M.Buffs()
   return out
 end
 
+-- each bag's size and free slots (bag 0 is the backpack)
+function M.BagSpace()
+  local out = {}
+  for bag = 0, 4 do
+    local size = tonumber(C.NumSlots(bag)) or 0
+    if size > 0 then
+      local free = C.Call("C_Container.GetContainerNumFreeSlots", bag)
+      if free == nil then free = C.Call("GetContainerNumFreeSlots", bag) end
+      local name = C.Call("C_Container.GetBagName", bag)
+      if name == nil then name = C.Call("GetBagName", bag) end
+      out[#out + 1] = { bag = bag, size = size, free = tonumber(C.Readable(free)), name = str(name) }
+    end
+  end
+  return out
+end
+
+-- temporary weapon buffs (poisons, sharpening stones, oils): main and off hand
+function M.WeaponBuffs()
+  if type(C.Resolve("GetWeaponEnchantInfo")) ~= "function" then return nil end
+  local r = nums("GetWeaponEnchantInfo") or {}
+  local function hand(has, ms, charges, id)
+    if not has or has == 0 then return nil end
+    return { minutes = ms and math.floor(ms / 60000) or nil, charges = charges, id = id }
+  end
+  return { main = hand(r[1], r[2], r[3], r[4]), off = hand(r[5], r[6], r[7], r[8]) }
+end
+
 -- names of the items in the bank and mailbox (the Inventory module keeps their
 -- counts by ID); an item the game hasn't loaded yet is named next time
 function M.ItemNames()
@@ -331,10 +371,10 @@ end
 
 -- ------------------------------------------------------------------ capture
 M.PARTS = { "Identity", "Stats", "Gear", "Bags", "QuestLog", "Completed", "Reputation", "Professions",
-  "TalentSummary", "Macros", "ActionBars", "Pet", "Buffs", "ItemNames", "QuestNames" }
+  "TalentSummary", "Macros", "ActionBars", "Pet", "Buffs", "ItemNames", "QuestNames", "BagSpace", "WeaponBuffs" }
 M.KEYS = { Identity = "who", Stats = "stats", Gear = "gear", Bags = "bags", QuestLog = "quests", Completed = "completed",
   Reputation = "reputation", Professions = "professions", TalentSummary = "talents", Macros = "macros",
-  ActionBars = "actions", Pet = "pet", Buffs = "buffs", ItemNames = "itemNames", QuestNames = "questNames" }
+  ActionBars = "actions", Pet = "pet", Buffs = "buffs", ItemNames = "itemNames", QuestNames = "questNames", BagSpace = "bagSpace", WeaponBuffs = "weaponBuffs" }
 
 function M:Capture(why)
   if C.InCombat() then self.pending = why or "combat" return nil end

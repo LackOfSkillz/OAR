@@ -54,6 +54,25 @@ local function questName(id, d, diary)
   return t or (seen and seen.name) or ("quest " .. tostring(id)), seen and seen.lvl, true
 end
 -- enchant id from an item link: item:id:enchant:...
+local STAT_SHORT = { ITEM_MOD_STRENGTH_SHORT = "Str", ITEM_MOD_AGILITY_SHORT = "Agi", ITEM_MOD_STAMINA_SHORT = "Sta",
+  ITEM_MOD_INTELLECT_SHORT = "Int", ITEM_MOD_SPIRIT_SHORT = "Spi", ITEM_MOD_ATTACK_POWER_SHORT = "AP",
+  ITEM_MOD_CRIT_RATING_SHORT = "Crit", ITEM_MOD_HIT_RATING_SHORT = "Hit" }
+-- "+2 Agi, 7.3 DPS, 51 armor" from the item's stats
+local function bonuses(stats)
+  if type(stats) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(stats) do
+    if k == "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" then out[#out + 1] = string.format("%.1f DPS", v)
+    elseif k == "RESISTANCE0_NAME" then out[#out + 1] = string.format("%d armor", v)
+    else
+      local n = STAT_SHORT[k] or k:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):lower()
+      out[#out + 1] = string.format("+%s %s", tostring(v), n)
+    end
+  end
+  table.sort(out)
+  return #out > 0 and table.concat(out, ", ") or nil
+end
+
 local function enchant(link)
   local e = type(link) == "string" and link:match("item:%d+:(%d*)")
   return e and e ~= "" and e ~= "0" and e or nil
@@ -158,12 +177,12 @@ local function report(key, char, global)
   -- gear
   w("## Worn gear")
   w()
-  head({ "Slot", "Item", "ID", "Item level", "Quality", "Type", "Enchant", "Durability" })
+  head({ "Slot", "Item", "ID", "Item level", "Quality", "Type", "Bonuses", "Enchant", "Durability" })
   for slot = 1, 19 do
     local g = d.gear and (d.gear[slot] or d.gear[tostring(slot)])
     if g then
       row({ cell(g.slot), cell(g.name), cell(g.id), cell(g.ilvl), cell(QUALITY[g.quality] or g.quality), cell(g.type),
-        cell(enchant(g.link)), g.duraMax and (g.dura .. "/" .. g.duraMax) or "" })
+        cell(bonuses(g.stats)), cell(enchant(g.link)), g.duraMax and (g.dura .. "/" .. g.duraMax) or "" })
     end
   end
   w()
@@ -173,8 +192,28 @@ local function report(key, char, global)
   for _, b in ipairs(d.bags or {}) do if b.id and b.name then names[b.id] = b.name end end
   for _, g in pairs(d.gear or {}) do if g.id and g.name then names[g.id] = g.name end end
   for id, n in pairs(d.itemNames or {}) do names[tonumber(id)] = n end
+  if type(d.weaponBuffs) == "table" then
+    local function hand(h, label)
+      if not h then return label .. ": nothing" end
+      return string.format("%s: on%s%s", label, h.minutes and (", " .. h.minutes .. " min left") or "",
+        h.charges and h.charges > 0 and (", " .. h.charges .. " charges") or "")
+    end
+    w("Weapon buffs (poisons, stones, oils): " .. hand(d.weaponBuffs.main, "main hand") .. "; " .. hand(d.weaponBuffs.off, "off hand") .. ".")
+    w()
+  end
+
   w("## Bags")
   w()
+  if type(d.bagSpace) == "table" and #d.bagSpace > 0 then
+    local parts, free, total = {}, 0, 0
+    for _, b in ipairs(d.bagSpace) do
+      parts[#parts + 1] = string.format("%s %d/%d free", b.name or (b.bag == 0 and "Backpack" or ("bag " .. b.bag)), b.free or 0, b.size or 0)
+      free, total = free + (b.free or 0), total + (b.size or 0)
+    end
+    w(string.format("Space: %d of %d slots free (%s); %d bag slot%s empty.", free, total, table.concat(parts, ", "),
+      5 - #d.bagSpace, 5 - #d.bagSpace == 1 and "" or "s"))
+    w()
+  end
   if d.bags and #d.bags > 0 then
     local merged, order = {}, {}
     for _, b in ipairs(d.bags) do

@@ -659,7 +659,7 @@ end
 -- two combo points first). Both are off the global cooldown and cast on the
 -- Pick Pocket press, so the opener press gets their effect; they are the
 -- first lines to go when the key is full.
--- In combat the key keeps its Kick and Evasion lines.
+-- In combat the key keeps its Kick line; Evasion only with Alt (2026-12-13).
 local function rogueOpener(hand, level)
   if hand == "Daggers" then
     if level >= 18 then return "Ambush" elseif level >= 4 then return "Backstab" end
@@ -707,7 +707,15 @@ local function rogueSneak(list)
     for _, b in ipairs(list) do if b.from <= level and (not best or b.from > best.from) then best = b end end
     local out = {}
     for _, sl in ipairs(best and best.slots or {}) do
-      if not (sl.line or ""):find("Stealth", 1, true) then out[#out + 1] = sl end
+      local l = sl.line or ""
+      if l == "/cast [combat] Evasion" then
+        -- Gary, 2026-12-13 (the review of Jekkar's keys): Evasion fired on every
+        -- press in a fight when Kick couldn't be used, wasting its long cooldown
+        sl = S("/cast [combat,mod:alt] Evasion", { "Evasion" }, "cooldown", 5, "Alt in a fight: Evasion, for when you're in trouble")
+      elseif l == "/cast [combat] Kick" then
+        sl = S("/cast [combat,nomod] Kick", { "Kick" }, "interrupt", 5, "in a fight: Kick (interrupts a spell)")
+      end
+      if not l:find("Stealth", 1, true) then out[#out + 1] = sl end
     end
     return out
   end

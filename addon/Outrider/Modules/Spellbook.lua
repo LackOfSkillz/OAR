@@ -256,6 +256,9 @@ end
 function M:OnDisable() ns.ThrottleCancel("spellbook") end
 
 -- entry or nil
+-- every spell in the book: lowercased name -> { name, id, rank }
+function M:All() return self.spells or {} end
+
 function M:Known(name)
   return type(name) == "string" and self.spells[name:lower()] or nil
 end
