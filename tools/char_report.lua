@@ -322,13 +322,13 @@ local function report(key, char, global)
     head({ "What", "Value" })
     row({ "Name / family", cell(pet.name) .. " / " .. cell(pet.family) })
     row({ "Level", cell(pet.level) })
-    row({ "XP", pet.xp and (pet.xp .. " / " .. tostring(pet.xpMax) .. " (" .. pct(pet.xp, pet.xpMax) .. ")") or "" })
+    row({ "XP", (pet.xpMax and pet.xpMax > 0) and (pet.xp .. " / " .. tostring(pet.xpMax) .. " (" .. pct(pet.xp, pet.xpMax) .. ")") or "not read (the pet wasn't loaded yet)" })
     row({ "Health / power", num(pet.health) .. " / " .. num(pet.power) })
     if pet.armor then row({ "Armor", num(pet.armor[2]) }) end
     if pet.damage then row({ "Damage", num(pet.damage[1]) .. " - " .. num(pet.damage[2]) }) end
     for _, n in ipairs({ "Strength", "Agility", "Stamina", "Intellect", "Spirit" }) do
       local t = pet.stats and pet.stats[n]
-      if t then row({ n, num(t[2]) }) end
+      if t and (t[2] or 0) > 0 then row({ n, num(t[2]) }) end
     end
     row({ "Abilities on its bar", table.concat(pet.abilities or {}, ", ") })
     w()
