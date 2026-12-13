@@ -17,6 +17,7 @@ companion/tests/test_snapshot_app.py); App is the Tk window.
 
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -164,11 +165,22 @@ class App:   # pragma: no cover - needs a screen; the logic is in Snapshot
         self.status = tk.Label(root, text=snap.saved_note(), wraplength=530, **style)
         self.status.pack(fill="x", padx=12, pady=(10, 4))
         self.last = None
+        # worker threads never touch Tk: they put work here, the window runs it (Tk is single-threaded)
+        self.inbox = queue.Queue()
         root.bind("<Escape>", lambda e: root.destroy())
+        root.after(100, self.pump)
         self.load()
 
     def later(self, fn):
-        self.root.after(0, fn)
+        self.inbox.put(fn)
+
+    def pump(self):
+        try:
+            while True:
+                self.inbox.get_nowait()()
+        except queue.Empty:
+            pass
+        self.root.after(100, self.pump)
 
     def load(self):
         self.save_btn.configure(state="disabled")
