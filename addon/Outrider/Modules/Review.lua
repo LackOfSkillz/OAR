@@ -404,7 +404,7 @@ function M.Track(store, steps, now)
   for _, s in ipairs(steps) do
     current[s.key] = true
     if not store.open[s.key] then store.open[s.key] = { text = s.text, since = now } end
-    store.open[s.key].text = s.text
+    store.open[s.key].text, store.open[s.key].prio = s.text, s.prio
   end
   for key, o in pairs(store.open) do
     if not current[key] then
@@ -495,7 +495,20 @@ function M:Run()
   local steps = M.Steps(all, self:WhatNowPicks())
   local store = type(ns.db.char.review) == "table" and ns.db.char.review or {}
   ns.db.char.review = M.Track(store, steps, time())
+  -- the findings as plain lines, saved for the desktop snapshot (tools/snapshot_app.pyw)
+  local lines = {}
+  for _, f in ipairs(all) do
+    lines[#lines + 1] = { prio = f.prio, area = f.area, text = f.text, why = f.why }
+  end
+  ns.db.char.review.findings = { at = time(), record = d.at, avg = avg, list = lines }
   return { record = d, ctx = ctx, by = by, all = all, avg = avg, steps = steps, store = ns.db.char.review }
+end
+
+-- a fresh review each time the record is saved, so the saved findings follow it
+function M:AfterRecord()
+  if not self.enabled then return end
+  local ok, err = pcall(self.Run, self)
+  if not ok then self:Debug("review after record failed: %s", tostring(err)) end
 end
 
 ns.AddCommand("review", "open your character review: gear, weapons, training, professions, talents, quests, bags and next steps", function()

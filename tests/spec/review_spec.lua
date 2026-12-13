@@ -131,7 +131,14 @@ T.describe("character review", function()
     local r = R:Run()
     T.ok(r and #r.all > 0, "findings from the saved record")
     T.ok(ns.db.char.review.open, "steps saved")
+    local f = ns.db.char.review.findings
+    T.ok(f and #f.list == #r.all, "findings saved as plain lines for the desktop snapshot")
+    T.ok(f.list[1].text and f.list[1].prio and f.list[1].area, "each line has priority, area and text")
     game:slash("review")
     T.eq(#ns.Errors.list, 0)
+    -- a new record refreshes the saved review by itself
+    ns.db.char.review.findings = nil
+    ns.Dossier:Capture("test")
+    T.ok(ns.db.char.review.findings, "review saved after the record")
   end)
 end)

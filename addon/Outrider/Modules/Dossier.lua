@@ -401,6 +401,7 @@ function M:Capture(why)
   rec.failed = #failed > 0 and failed or nil
   ns.db.char.dossier = rec
   self.pending = nil
+  if ns.Review and ns.Review.AfterRecord then ns.Review:AfterRecord() end
   self:Debug("record taken (%s): %d bag items, %d quests, %d completed, %d factions%s", tostring(why),
     #(rec.bags or {}), #(rec.quests or {}), #(rec.completed or {}), #(rec.reputation or {}),
     #failed > 0 and (", failed: " .. table.concat(failed, ", ")) or "")

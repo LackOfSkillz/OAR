@@ -56,6 +56,7 @@ All from the repo root. On Windows prefix each with `powershell -NoProfile -Exec
 | `tools/read-logs.ps1 [-Section s] [-Mark text] [-Last n] [-Bugs]` | Print the saved log, errors, probe, characters |
 | `tools/screenshot-latest.ps1 [-Count n] [-Minutes m]` | Paths of Gary's newest screenshots |
 | `tools/char-report.ps1 [-Name X]` | One Markdown file per character in `reports\` (local only) from the saved character record |
+| `tools/snapshot-shortcut.ps1` | Desktop shortcut "Outrider Snapshot": Gary picks a character and saves its record + review into Downloads (`tools/snapshot_app.pyw`) |
 | `tools/backup-sv.ps1 [-Restore stamp]` | Back up / restore SavedVariables (restore only with the game closed) |
 | `tools/package.ps1` | Release zip in `dist\` |
 | `tools/curseforge.ps1 [-Upload] [-ReleaseType beta]` | CurseForge zip in `dist\curseforge\`; `-Upload` sends it (needs `CF_API_KEY`, see docs/CURSEFORGE.md) |

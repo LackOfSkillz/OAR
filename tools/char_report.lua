@@ -3,9 +3,11 @@
 -- analysis (Gary, 2026-12-13). Read-only: it reads the SavedVariables file
 -- and the quest data pack and writes reports\<Name>-<Realm>.md (kept local,
 -- .gitignore). Run through tools/char-report.ps1.
---   lua tools/char_report.lua <Outrider.lua> <out dir> [quests Data.lua] [name filter]
+--   lua tools/char_report.lua <Outrider.lua> <out dir> [quests Data.lua] [name filter] [stamp]
+--   lua tools/char_report.lua <Outrider.lua> --list        one line per character: key, level, class, record time
+-- "stamp" names the file "Outrider snapshot - <Name-Realm> - <date time>.md" (the desktop snapshot window).
 
-local svPath, outDir, questPath, filter = arg[1], arg[2], arg[3], arg[4]
+local svPath, outDir, questPath, filter, stamp = arg[1], arg[2], arg[3], arg[4], arg[5] == "stamp"
 if not (svPath and outDir) then
   io.write("usage: lua tools/char_report.lua <Outrider.lua> <out dir> [quests Data.lua] [name filter]\n")
   os.exit(2)
@@ -115,6 +117,48 @@ local function report(key, char, global)
     who.x and string.format("%.1f", who.x * 100) or "?", who.y and string.format("%.1f", who.y * 100) or "?") })
   row({ "Hearthstone", cell(who.bind) })
   row({ "Logins", cell(meta.logins) .. (meta.lastLogin and (", last " .. date(meta.lastLogin)) or "") })
+  w()
+
+  -- the Review page's findings, saved in game with each record (Modules/Review.lua)
+  local rv = type(char.review) == "table" and char.review or {}
+  local f = type(rv.findings) == "table" and rv.findings or nil
+  w("## Review: what to fix, most urgent first")
+  w()
+  if not f then
+    w("_No review saved yet: it is saved with the record by the newer Outrider build (or open the Review page)._")
+  else
+    local PRIO = { "Urgent", "High", "Medium", "Low" }
+    local counts = { 0, 0, 0, 0 }
+    for _, l in ipairs(f.list or {}) do if counts[l.prio] then counts[l.prio] = counts[l.prio] + 1 end end
+    w(string.format("Reviewed %s from the record of %s. Average item level %s. %d urgent, %d high, %d medium, %d low.",
+      date(f.at), date(f.record), f.avg and string.format("%.0f", f.avg) or "?", counts[1], counts[2], counts[3], counts[4]))
+    w()
+    local open = {}
+    for k, s in pairs(type(rv.open) == "table" and rv.open or {}) do open[#open + 1] = { k = k, s = s } end
+    table.sort(open, function(a, b)
+      local pa, pb = type(a.s) == "table" and a.s.prio or 9, type(b.s) == "table" and b.s.prio or 9
+      if pa ~= pb then return pa < pb end
+      return tostring(a.k) < tostring(b.k)
+    end)
+    if #open > 0 then
+      w("**Next steps**")
+      w()
+      for _, o in ipairs(open) do w("- [ ] " .. cell(type(o.s) == "table" and o.s.text or o.k)) end
+      local done = {}
+      for _, s in ipairs(type(rv.done) == "table" and rv.done or {}) do done[#done + 1] = s end
+      for i = 1, math.min(5, #done) do -- newest first
+        local s = done[i]
+        w("- [x] " .. cell(type(s) == "table" and s.text or s) .. (type(s) == "table" and s.at and (" (" .. date(s.at) .. ")") or ""))
+      end
+      w()
+    end
+    if #(f.list or {}) == 0 then
+      w("Nothing to fix.")
+    else
+      head({ "Priority", "Area", "What", "Why" })
+      for _, l in ipairs(f.list) do row({ PRIO[l.prio] or "?", cell(l.area), cell(l.text), cell(l.why) }) end
+    end
+  end
   w()
 
   -- stats
@@ -415,11 +459,24 @@ local function report(key, char, global)
   return table.concat(out, NL)
 end
 
+if outDir == "--list" then
+  for key, char in pairs(DB.chars or {}) do
+    if type(char) == "table" then
+      local d = type(char.dossier) == "table" and char.dossier or {}
+      local who, meta = d.who or {}, char.meta or {}
+      io.write(string.format("%s\t%s\t%s\t%s\n", key, tostring(who.level or meta.level or "?"),
+        tostring(who.class or meta.class or "?"), d.at and date(d.at) or "no record"))
+    end
+  end
+  os.exit(0)
+end
+
 local made = 0
 for key, char in pairs(DB.chars or {}) do
   if type(char) == "table" and (not filter or filter == "" or key:lower():find(filter:lower(), 1, true)) then
     local text = report(key, char, DB.global or {})
     local file = outDir .. "/" .. key:gsub("[^%w%-]", "_") .. ".md"
+    if stamp then file = outDir .. "/Outrider snapshot - " .. key:gsub("[^%w%-]", "_") .. " - " .. os.date("%Y-%m-%d %H%M") .. ".md" end
     local f = assert(io.open(file, "w"))
     f:write(text, NL)
     f:close()
