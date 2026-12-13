@@ -56,9 +56,9 @@ end
 local function level() return tonumber(C.Call("UnitLevel", "player")) or 1 end
 
 -- ------------------------------------------------------------------ the data
-function M:Data(load)
+function M:Data(wantLoad)
   local d = rawget(_G, "Outrider_DataMobRes")
-  if not d and load and not self.triedLoad then
+  if not d and wantLoad and not self.triedLoad then
     self.triedLoad = true
     C.LoadAddOn(self.ADDON)
     d = rawget(_G, "Outrider_DataMobRes")
@@ -87,10 +87,10 @@ end
 
 -- What we know about one mob: { npc, mult(school), immune = {school}, fears,
 -- casts = {school = n} (aimed at you), dispels = {poison = true}, spells = {"Fireball (fire)"} }
-function M:Profile(npcID, lvl, load)
+function M:Profile(npcID, lvl, wantLoad)
   npcID = tonumber(npcID)
   if not npcID then return nil end
-  local d = self:Data(load)
+  local d = self:Data(wantLoad)
   local row = d and d.mobs and d.mobs[npcID]
   local learned = ns.db and ns.db.global.mobSchools and ns.db.global.mobSchools[npcID]
   if not row and not learned then return nil end
@@ -411,13 +411,13 @@ function M.ImbueOn(name)
 end
 
 -- ---------------------------------------------------------------- targeting
-function M:TargetProfile(load)
+function M:TargetProfile(wantLoad)
   if C.Readable(C.Call("UnitExists", "target")) ~= true then return nil end
   if C.Readable(C.Call("UnitIsDead", "target")) == true then return nil end
   if C.Readable(C.Call("UnitCanAttack", "player", "target")) == false then return nil end
   local id = C.UnitNpcID("target")
   if not id then return nil end
-  return self:Profile(id, nil, load), id
+  return self:Profile(id, nil, wantLoad), id
 end
 
 function M:OnTarget()

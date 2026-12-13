@@ -19,8 +19,7 @@ local function loadInto(path, env)
 end
 
 -- 1. Gary's saved data
-local sv = {}
-loadInto(SV, sv)()
+local sv = assert(dofile("tools/svload.lua").Load(SV))
 local g = sv.Outrider_DB and sv.Outrider_DB.global or {}
 
 -- 2. the NPC pack

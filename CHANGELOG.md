@@ -2,6 +2,7 @@
 
 ## 0.7.0 (2026-12-06)
 
+- **Saved data loads again past 262,000 values:** WoW's loader stops at 262,143 distinct values in one SavedVariables file ("constant table overflow"), and on 2026-12-13 Outrider's file (36 MB, nearly all archive) passed it, so Outrider started empty. Archived entries are now saved packed (whole entries, lossless, about 200 KB of text per saved string, written only after reading back the same), at each logout; the archive reads them back unchanged. Gary's file was packed once offline with the same code and every entry checked (`tools/pack_sv.lua`). The tools read files of any size (`tools/svload.lua`) and warn when a file is past the limit.
 - **Character review:** your class page > Review goes over the character record like a coach, most urgent first: gear slot by slot, weapons, spells to train, spells missing from your bars, professions ready for the next rank, talent points, quests and bags; next steps on top tick themselves off when they're done (/ride review).
 - **Rogue Strike key:** Evasion only with Alt in a fight (it fired on every press when Kick couldn't be used).
 - **Character record:** every character saves a full record (level, XP, money, stats, talents, worn gear with enchants, bags, quest log with objectives, every completed quest, reputation, professions, action bars, macros, pet, buffs, item bonuses, weapon poisons, bag space), refreshed after changes and never in combat; `tools/char-report.ps1` turns it into one Markdown file per character. /ride record saves it now.

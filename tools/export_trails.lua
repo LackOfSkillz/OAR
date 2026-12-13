@@ -64,19 +64,18 @@ for i = 4, #arg do based = based + loadBase(arg[i]) end
 -- 2. archived and 3. live points from the SavedVariables copy
 local fromSV = 0
 if svPath ~= "-" then
-  local env = {}
-  local chunk = assert(loadfile(svPath))
-  setfenv(chunk, env)
-  chunk()
+  local SVL = dofile("tools/svload.lua")
+  local env = assert(SVL.Load(svPath))
   local g = assert(env.Outrider_DB and env.Outrider_DB.global, "no Outrider_DB.global in " .. svPath)
   local function point(mapID, d)
     if type(d) == "table" then add(tonumber(mapID), d.x, d.y) fromSV = fromSV + 1 end
   end
-  local arch = type(g.archive) == "table" and type(g.archive.sets) == "table" and g.archive.sets or {}
-  for _, e in ipairs(type(arch.trail) == "table" and arch.trail or {}) do
+  -- packed and open archive entries (Core/Archive.lua)
+  local arch = { trail = SVL.ArchiveRows(g, "trail"), trailCleared = SVL.ArchiveRows(g, "trailCleared") }
+  for _, e in ipairs(arch.trail) do
     if type(e) == "table" and type(e.keys) == "table" then point(e.keys.mapID, e.row) end
   end
-  for _, e in ipairs(type(arch.trailCleared) == "table" and arch.trailCleared or {}) do
+  for _, e in ipairs(arch.trailCleared) do
     if type(e) == "table" and type(e.keys) == "table" and type(e.row) == "table" then
       for _, d in ipairs(e.row) do point(e.keys.mapID, d) end
     end

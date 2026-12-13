@@ -70,6 +70,10 @@ end
 
 function Boot:OnLogout()
   ns.DB:OnLogout()
+  -- the archive is saved packed, so the file stays loadable (Core/Archive.lua)
+  local ok, n, chunks = pcall(ns.Archive.Pack, ns.Archive, 2000)
+  if not ok then ns.Log:Warn("archive", "packing failed: %s", tostring(n))
+  elseif (n or 0) > 0 then ns.Log:Info("archive", "packed %d entries into %d chunks", n, chunks) end
   ns.Errors:Save()
   ns.Log:Info("boot", "session %s saved", tostring(ns.session))
 end

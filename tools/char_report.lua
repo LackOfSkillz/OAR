@@ -12,13 +12,7 @@ if not (svPath and outDir) then
 end
 
 local function load(path)
-  local chunk, err = loadfile(path)
-  if not chunk then return nil, err end
-  local env = {}
-  setfenv(chunk, env)
-  local ok, e = pcall(chunk)
-  if not ok then return nil, e end
-  return env
+  return dofile("tools/svload.lua").Load(path)
 end
 
 local sv = assert(load(svPath))

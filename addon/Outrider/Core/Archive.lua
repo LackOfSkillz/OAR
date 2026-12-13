@@ -189,13 +189,169 @@ function Archive:MigrateStore(parent, field, opts)
   return new, false
 end
 
+-- ------------------------------------------------------------------ packing
+-- Lua 5.1 loads a SavedVariables file as one function, and one function holds
+-- at most 262,143 distinct strings and numbers. Past that, WoW's loader fails
+-- with "constant table overflow" and Outrider starts with nothing (seen
+-- 2026-12-13, at 36 MB and ~268,000 distinct values, nearly all of them in the
+-- archive). So archived entries are kept packed: whole entries, encoded
+-- losslessly by ns.Serialize into text chunks of about PACK_BYTES each, one
+-- saved string per chunk. Same entries, same order, every field; a chunk is
+-- written only after it decodes back to exactly what it holds, and the open
+-- rows leave sets[dataset] only then. Nothing is summarised or dropped.
+--   a.packed[dataset] = { "OAP1:<count>:<encoded list of entries>", ... }  (oldest first)
+-- Packed entries come before the open ones (sets[dataset]) when read.
+-- KEEP_OPEN datasets stay plain tables: the desktop companion reads them.
+Archive.PACK_PREFIX = "OAP1:"
+Archive.PACK_BYTES = 200000
+Archive.KEEP_OPEN = { vanguardRuns = true }
+
+local function packedRoot(create)
+  local root = g()
+  local a = root and root.archive
+  if type(a) ~= "table" then return nil end
+  if a.packed ~= nil and type(a.packed) ~= "table" then
+    Archive:KeepDamaged("archive.packed", a.packed)
+    a.packed = nil
+  end
+  if not a.packed and create then a.packed = {} end
+  return a.packed
+end
+
+-- one encoded entry, or nil when it can't be encoded (it then stays open)
+local function encodeEntry(S, e)
+  local ok, text = pcall(S.Encode, e)
+  if ok then return text end
+end
+
+-- the entries of one chunk, or nil, err
+function Archive.Unpack(chunk)
+  local S = ns.Serialize
+  if type(chunk) ~= "string" or chunk:sub(1, #Archive.PACK_PREFIX) ~= Archive.PACK_PREFIX then return nil, "not a packed chunk" end
+  local count, body = chunk:sub(#Archive.PACK_PREFIX + 1):match("^(%d+):(.*)$")
+  if not body then return nil, "no entry count" end
+  local keep = S.MAX_LEN
+  S.MAX_LEN = math.max(keep, #body)
+  local list, err = S.Decode(body)
+  S.MAX_LEN = keep
+  if type(list) ~= "table" then return nil, err or "not a list" end
+  if #list ~= tonumber(count) then return nil, "entry count does not match" end
+  return list
+end
+
+-- entries in a chunk, read from its header (no decoding)
+function Archive.CountEntries(chunk)
+  return type(chunk) == "string" and tonumber(chunk:match("^OAP1:(%d+):")) or 0
+end
+
+-- Pack the open entries of every dataset, oldest first, until budgetMs is used
+-- (nil: no limit). Returns entries packed, chunks written.
+function Archive:Pack(budgetMs)
+  local S = ns.Serialize
+  local sets = self:Sets()
+  if not sets or not S then return 0, 0 end
+  local clock = rawget(_G, "debugprofilestop")
+  local t0 = clock and clock()
+  local over = function() return budgetMs and t0 and (clock() - t0) > budgetMs end
+  local names = {}
+  for name, list in pairs(sets) do
+    if type(list) == "table" and #list > 0 and not self.KEEP_OPEN[name] then names[#names + 1] = name end
+  end
+  table.sort(names)
+  local packedN, chunks = 0, 0
+  for _, name in ipairs(names) do
+    local list = sets[name]
+    while #list > 0 do
+      if over() then return packedN, chunks end
+      -- take entries from the front until the chunk is full or one can't be encoded
+      local parts, n, size = { "{" }, 0, 0
+      for i = 1, #list do
+        local text = encodeEntry(S, list[i])
+        if not text then break end
+        n = n + 1
+        parts[#parts + 1] = string.format("N%d;", n)
+        parts[#parts + 1] = text
+        size = size + #text
+        if size >= self.PACK_BYTES then break end
+      end
+      if n == 0 then
+        if not self.warned["pack:" .. name] then
+          self.warned["pack:" .. name] = true
+          if ns.Log then ns.Log:Warn("archive", "%s: an entry can't be packed, it stays open", name) end
+        end
+        break
+      end
+      parts[#parts + 1] = "}"
+      local body = table.concat(parts)
+      -- confirm: the chunk decodes to entries that encode exactly as the originals
+      local chunk = self.PACK_PREFIX .. n .. ":" .. body
+      local back = Archive.Unpack(chunk)
+      local same = type(back) == "table" and #back == n
+      if same then
+        for i = 1, n do
+          if encodeEntry(S, back[i]) ~= encodeEntry(S, list[i]) then same = false break end
+        end
+      end
+      if not same then
+        report("pack:" .. name, "a packed chunk did not read back the same")
+        break
+      end
+      local store = packedRoot(true)
+      local plist = store[name]
+      if plist ~= nil and type(plist) ~= "table" then
+        self:KeepDamaged("archive.packed." .. name, plist)
+        plist = nil
+      end
+      if not plist then plist = {} store[name] = plist end
+      plist[#plist + 1] = chunk
+      if plist[#plist] ~= chunk then break end
+      -- only now do the open entries leave
+      local rest = {}
+      for i = n + 1, #list do rest[#rest + 1] = list[i] end
+      for i = #list, 1, -1 do list[i] = nil end
+      for i, e in ipairs(rest) do list[i] = e end
+      packedN, chunks = packedN + n, chunks + 1
+      self.unpacked = nil
+    end
+  end
+  return packedN, chunks
+end
+
+-- every packed entry of a dataset, decoded once per session (oldest first)
+function Archive:PackedRows(dataset)
+  local store = packedRoot(false)
+  local plist = store and store[dataset]
+  if type(plist) ~= "table" or #plist == 0 then return nil end
+  self.unpacked = self.unpacked or {}
+  local hit = self.unpacked[dataset]
+  if hit and hit.n == #plist then return hit.rows end
+  local rows, from = hit and hit.rows or {}, hit and hit.n or 0
+  for i = from + 1, #plist do
+    local list = Archive.Unpack(plist[i])
+    for _, e in ipairs(list or {}) do rows[#rows + 1] = e end
+  end
+  self.unpacked[dataset] = { n = #plist, rows = rows }
+  return rows
+end
+
+-- packed + open entries of a dataset, oldest first (the open list itself when nothing is packed)
+function Archive:AllRows(dataset)
+  local sets = self:Sets()
+  local list = sets and sets[dataset]
+  if type(list) ~= "table" then list = nil end
+  local packed = self:PackedRows(dataset)
+  if not packed then return list or {} end
+  local out = {}
+  for _, e in ipairs(packed) do out[#out + 1] = e end
+  for _, e in ipairs(list or {}) do out[#out + 1] = e end
+  return out
+end
+
 function Archive:Shift(dataset, list, ctx) return self:Move(dataset, list, 1, ctx) end
 function Archive:Pop(dataset, list, ctx) return self:Move(dataset, list, type(list) == "table" and #list or 0, ctx) end
 
 function Archive:Rows(dataset, char)
-  local sets = self:Sets()
-  local list = sets and sets[dataset]
-  if type(list) ~= "table" then return {} end
+  local list = self:AllRows(dataset)
   if not char then return list end
   local out = {}
   for _, e in ipairs(list) do if e.char == char then out[#out + 1] = e end end
@@ -223,8 +379,6 @@ function Archive:WithActive(dataset, active, opts)
   local char = opts.char
   if char == nil then char = ns.db and ns.db.key end
   local out = {}
-  local sets = self:Sets()
-  local list = sets and sets[dataset]
   -- cached while both lists keep their length (rows only ever move from the
   -- active list to the archive), so hot paths such as route times stay cheap
   local memoKey
@@ -232,12 +386,16 @@ function Archive:WithActive(dataset, active, opts)
     local ks = {}
     for k, v in pairs(type(opts.keys) == "table" and opts.keys or {}) do ks[#ks + 1] = tostring(k) .. "=" .. tostring(v) end
     table.sort(ks)
-    memoKey = table.concat({ dataset, tostring(char), tostring(list), type(list) == "table" and #list or 0, tostring(active),
+    local open = (self:Sets() or {})[dataset]
+    local plist = (packedRoot(false) or {})[dataset]
+    memoKey = table.concat({ dataset, tostring(char), tostring(open), type(open) == "table" and #open or 0,
+      type(plist) == "table" and #plist or 0, tostring(active),
       type(active) == "table" and #active or 0, table.concat(ks, ","), tostring(opts.max) }, "|")
     Archive.memo = Archive.memo or {}
     local hit = Archive.memo[dataset]
     if hit and hit.key == memoKey then return hit.rows end
   end
+  local list = self:AllRows(dataset)
   if type(list) == "table" then
     for _, e in ipairs(list) do
       local ok = type(e) == "table" and e.row ~= nil and (not char or e.char == char)
@@ -274,5 +432,11 @@ function Archive:Count()
   local n = 0
   local sets = self:Sets()
   for _, list in pairs(sets or {}) do if type(list) == "table" then n = n + #list end end
+  -- packed entries are counted from their chunks without decoding them
+  for _, plist in pairs(packedRoot(false) or {}) do
+    for _, chunk in ipairs(type(plist) == "table" and plist or {}) do
+      n = n + Archive.CountEntries(chunk)
+    end
+  end
   return n
 end

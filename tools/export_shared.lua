@@ -10,10 +10,7 @@
 local svPath, outDir, stamp = arg[1], arg[2], arg[3] or "unknown"
 assert(svPath and outDir, "usage: export_shared.lua <Outrider.lua> <outDir> [stamp]")
 
-local env = {}
-local chunk = assert(loadfile(svPath))
-setfenv(chunk, env)
-chunk()
+local env = assert(dofile("tools/svload.lua").Load(svPath))
 local g = assert(env.Outrider_DB and env.Outrider_DB.global, "no Outrider_DB.global in " .. svPath)
 
 local KEYS = { "discovered", "pois", "nodes", "sightings", "rareProfiles", "spawnLogs", "prices", "petDiet",

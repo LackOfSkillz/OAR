@@ -35,6 +35,19 @@ within months.
 - Budget proposal for owner review: warn in the Status page when the SavedVariables text passes 20 MB
   or `initMs` passes 2000 ms. Warn only; nothing is deleted.
 
+## Packed storage (built 2026-12-13)
+
+The client stops loading a SavedVariables file past 262,143 distinct values (docs/FOREVER_CONSTRAINTS.md),
+and on 2026-12-13 the archive took the file there (85,744 entries, 30 MB). Since then, at every logout,
+`Archive:Pack` encodes the open entries of each dataset with `ns.Serialize` into chunks of about 200 KB,
+saved as `archive.packed[dataset] = { "OAP1:<count>:<encoded entries>", ... }`, oldest first. A chunk is
+written only after it decodes to entries that encode exactly like the originals, and only then do those
+entries leave `archive.sets[dataset]`. Readers (`Rows`, `WithActive`, `Restore`, `Count`) see packed and
+open entries as one list, packed first. `vanguardRuns` stays open because the desktop companion reads it.
+This is lossless storage, not compaction: every entry, every field, same order. Offline, `tools/pack_sv.lua`
+does the same to a copy of the file and proves it (plain Lua 5.1 loads it; every archive entry and every
+other value equal); `tools/svload.lua` reads files of any size and unpacks archive entries for the tools.
+
 ## Lossless off-load design (future; nothing built yet)
 
 This is compatible with D16 and D18. Nothing reads game memory or the screen, nothing touches the

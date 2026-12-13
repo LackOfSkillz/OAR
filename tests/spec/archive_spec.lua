@@ -401,3 +401,93 @@ T.describe("retention audit fixes (review OI01-R03, R04)", function()
     end
   end)
 end)
+
+-- 2026-12-13: a 36 MB file with ~268,000 distinct values failed WoW's loader
+-- ("constant table overflow"). Archived entries are now saved packed, losslessly.
+T.describe("archive packing", function()
+  local function fill(ns, name, n)
+    local list = {}
+    for i = 1, n do list[#list + 1] = { i = i, name = "row " .. i, x = i / 7, flag = i % 2 == 0, deep = { a = { b = i } } } end
+    while #list > 0 do assert(ns.Archive:Shift(name, list, { path = "global." .. name, keys = { mapID = 1400 } })) end
+  end
+  local function enc(ns, rows)
+    local out = {}
+    for i, e in ipairs(rows) do out[i] = ns.Serialize.Encode(e) end
+    return out
+  end
+
+  T.it("packs entries into chunks and reads back every entry, in order, unchanged", function()
+    local _, ns = session()
+    ns.Archive.PACK_BYTES = 2000
+    fill(ns, "demo", 120)
+    local before = enc(ns, rows(ns, "demo"))
+    local count = ns.Archive:Count()
+    local n, chunks = ns.Archive:Pack()
+    T.eq(n, 120)
+    T.ok(chunks > 1, "several chunks at a small chunk size")
+    T.eq(#ns.db.global.archive.sets.demo, 0, "open list emptied only after packing")
+    T.eq(type(ns.db.global.archive.packed.demo[1]), "string")
+    T.eq(ns.Archive:Count(), count, "count read from chunk headers")
+    local after = enc(ns, rows(ns, "demo"))
+    T.eq(#after, #before)
+    for i = 1, #before do T.eq(after[i], before[i], "entry " .. i) end
+    -- new rows after packing come after the packed ones
+    ns.Archive:Put("demo", { i = 121 }, { path = "x" })
+    local all = rows(ns, "demo")
+    T.eq(#all, 121)
+    T.eq(all[121].row.i, 121)
+    T.eq(all[1].row.i, 1)
+    -- the working view reads packed rows too
+    local seen = ns.Archive:WithActive("demo", { { i = 122 } }, { char = false })
+    T.eq(#seen, 122)
+    T.eq(seen[1].i, 1)
+  end)
+
+  T.it("a saved, reloaded file keeps the packed entries", function()
+    local game, ns = session()
+    fill(ns, "demo", 30)
+    local text = game:logout()
+    T.ok(text:find("OAP1:30:", 1, true), "packed at logout")
+    local before = enc(ns, rows(ns, "demo"))
+    local game2 = mock.new({ savedVariables = text })
+    local ns2 = game2:loadAddon()
+    game2:login()
+    local after = enc(ns2, rows(ns2, "demo"))
+    T.eq(#after, 30)
+    for i = 1, 30 do T.eq(after[i], before[i], "entry " .. i) end
+  end)
+
+  T.it("keeps entries open when they can't be packed or don't read back", function()
+    local _, ns = session()
+    ns.Archive:Put("odd", { f = function() end }, { path = "x" })
+    ns.Archive:Put("odd", { i = 2 }, { path = "x" })
+    T.eq(ns.Archive:Pack(), 0)
+    T.eq(#ns.db.global.archive.sets.odd, 2, "nothing moved")
+    fill(ns, "demo", 5)
+    local unpack = ns.Archive.Unpack
+    ns.Archive.Unpack = function() return { { wrong = true } } end
+    ns.Archive:Pack()
+    ns.Archive.Unpack = unpack
+    T.eq(#ns.db.global.archive.sets.demo, 5, "a chunk that doesn't read back the same is not written")
+    T.eq(ns.db.global.archive.packed and ns.db.global.archive.packed.demo, nil)
+    -- the companion's dataset stays a plain list
+    ns.Archive:Put("vanguardRuns", { runId = "r1" }, { path = "x" })
+    ns.Archive:Pack()
+    T.eq(#ns.db.global.archive.sets.vanguardRuns, 1)
+  end)
+
+  T.it("stops at the time budget and finishes later", function()
+    local game, ns = session()
+    ns.Archive.PACK_BYTES = 500
+    fill(ns, "demo", 50)
+    local real = rawget(game.env, "debugprofilestop")
+    local t = 0
+    rawset(game.env, "debugprofilestop", function() t = t + 10 return t end)
+    local n1 = ns.Archive:Pack(25)
+    rawset(game.env, "debugprofilestop", real)
+    T.ok(n1 > 0 and n1 < 50, "partly packed: " .. n1)
+    local n2 = ns.Archive:Pack()
+    T.eq(n1 + n2, 50)
+    T.eq(#rows(ns, "demo"), 50)
+  end)
+end)

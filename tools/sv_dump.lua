@@ -29,12 +29,11 @@ do
   end
 end
 
-local env = {}
-local chunk, err = loadfile(path)
-if not chunk then io.write("cannot load ", tostring(path), ": ", tostring(err), "\n") os.exit(1) end
-setfenv(chunk, env)
-local ok, runErr = pcall(chunk)
-if not ok then io.write("SavedVariables file did not run: ", tostring(runErr), "\n") os.exit(1) end
+local env, err, wrapped = dofile("tools/svload.lua").Load(path)
+if not env then io.write("cannot load ", tostring(path), ": ", tostring(err), "\n") os.exit(1) end
+if wrapped then
+  io.write("WARNING: this file is past Lua 5.1's limit of 262,143 distinct values; WoW will not load it (read here by wrapping)\n")
+end
 
 local out = io.write
 local LEVELS = { "ERROR", "WARN ", "INFO ", "DEBUG" }

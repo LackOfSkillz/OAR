@@ -53,3 +53,14 @@ Druid fixed the same way on 2026-11-22: `Moonfire(,Insect Swarm),Wrath,Wrath,Wra
 ## Addon textures: 2 MB draws black (measured 2026-11-23)
 
 A 32-bit TGA of 1024x512 (2 MB) loads (the texture reports a file id, shown, alpha 1) but draws black on Forever 1.60.1; 1024x256 (1 MB) page headers draw fine. A 2048-wide painting drew black on 2026-11-21 too. Keep every addon image at 1 MB or less (1024x256, 512x512 or smaller): the Home hero halves were cut to 1024x256 and the Macros tree backdrop halved to 512x256. tools/art.py SPECS follow this. Confidence: high (Home painting black, then shown after the cut, Gary 2026-11-23).
+
+## SavedVariables: at most 262,143 distinct values per file (measured 2026-12-13)
+
+WoW loads a SavedVariables file as one Lua 5.1 function, and one function holds at most 262,143
+distinct strings and numbers. Past that the client logs `Error loading ...\Outrider.lua: constant
+table overflow` in `Logs\FrameXML.log` and the addon starts with empty saved data; the next logout
+writes that empty data over the file (the old one survives only as `.bak` for one more save).
+Measured: 261,100 distinct values loaded, 268,400 did not. File size alone is not the limit (36 MB).
+Outrider keeps the archive packed into a few long strings (Core/Archive.lua), which took Gary's file
+to ~54,000 distinct values. Long strings are fine.
+
