@@ -53,6 +53,12 @@ local function str(v)
   return type(v) == "string" and v ~= "" and v or nil
 end
 local function idOf(link) return tonumber(type(link) == "string" and link:match("item:(%d+)") or nil) end
+-- an item the game hasn't loaded yet has no info, but its link carries the name
+local function linkName(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
+local function itemLevel(link, info)
+  if info and info.ilvl then return info.ilvl end
+  return tonumber(C.Readable(C.Call("C_Item.GetDetailedItemLevelInfo", link)))
+end
 
 -- ------------------------------------------------------------------ parts
 function M.Identity()
@@ -110,7 +116,7 @@ function M.Gear()
     if link then
       local info = C.ItemInfo(link) or {}
       local d = nums("GetInventoryItemDurability", slot)
-      out[slot] = { slot = M.SLOTS[slot], link = link, id = idOf(link), name = info.name, ilvl = info.ilvl,
+      out[slot] = { slot = M.SLOTS[slot], link = link, id = idOf(link), name = info.name or linkName(link), ilvl = itemLevel(link, info),
         quality = info.quality, type = info.subclass, equip = info.equipLoc,
         dura = d and d[1], duraMax = d and d[2] }
     end
@@ -126,8 +132,11 @@ function M.Bags()
       local link = C.ItemLinkAt(bag, slot)
       if link then
         local info = C.ItemInfo(link) or {}
-        out[#out + 1] = { bag = bag, slot = slot, link = link, id = idOf(link), name = info.name,
-          count = tonumber(C.ItemCountAt(bag, slot)) or 1, quality = info.quality, ilvl = info.ilvl,
+        -- ItemCountAt returns the count and the item ID: one value only, or
+        -- tonumber reads the ID as a number base (bug 2026-12-13: no bags read)
+        local count = C.ItemCountAt(bag, slot)
+        out[#out + 1] = { bag = bag, slot = slot, link = link, id = idOf(link), name = info.name or linkName(link),
+          count = tonumber(count) or 1, quality = info.quality, ilvl = itemLevel(link, info),
           type = info.class, subtype = info.subclass, sell = info.sellPrice }
       end
     end
@@ -169,6 +178,20 @@ function M.Completed()
     if type(map) == "table" then for id, done in pairs(map) do if done and type(id) == "number" then out[#out + 1] = id end end end
   end
   table.sort(out)
+  return out
+end
+
+-- titles the game knows for those quests (WoW Forever's own quests aren't in
+-- the Questie data the report uses); a title not loaded yet comes next time
+function M.QuestNames()
+  local out = {}
+  local get = C.Resolve("C_QuestLog.GetTitleForQuestID")
+  if type(get) ~= "function" then return out end
+  for _, id in ipairs(M.Completed()) do
+    local ok, t = pcall(get, id)
+    t = ok and str(t)
+    if t then out[id] = t end
+  end
   return out
 end
 
@@ -308,26 +331,30 @@ end
 
 -- ------------------------------------------------------------------ capture
 M.PARTS = { "Identity", "Stats", "Gear", "Bags", "QuestLog", "Completed", "Reputation", "Professions",
-  "TalentSummary", "Macros", "ActionBars", "Pet", "Buffs", "ItemNames" }
+  "TalentSummary", "Macros", "ActionBars", "Pet", "Buffs", "ItemNames", "QuestNames" }
 M.KEYS = { Identity = "who", Stats = "stats", Gear = "gear", Bags = "bags", QuestLog = "quests", Completed = "completed",
   Reputation = "reputation", Professions = "professions", TalentSummary = "talents", Macros = "macros",
-  ActionBars = "actions", Pet = "pet", Buffs = "buffs", ItemNames = "itemNames" }
+  ActionBars = "actions", Pet = "pet", Buffs = "buffs", ItemNames = "itemNames", QuestNames = "questNames" }
 
 function M:Capture(why)
   if C.InCombat() then self.pending = why or "combat" return nil end
   local rec = { schema = M.SCHEMA, at = time(), addon = ns.version, build = ns.build, why = why,
     gameBuild = C.Call("GetBuildInfo") }
   local prev = type(ns.db.char.dossier) == "table" and ns.db.char.dossier or {}
-  local failed = {}
+  local failed, errors = {}, {}
   for _, part in ipairs(M.PARTS) do
     local ok, data = pcall(M[part])
     local key = M.KEYS[part]
     if ok then rec[key] = data
     else
       failed[#failed + 1] = part
+      errors[part] = tostring(data):sub(1, 200)
       rec[key] = prev[key] -- keep the last good one
     end
   end
+  rec.errors = #failed > 0 and errors or nil
+  -- the zone isn't known yet right at login: keep the last one seen
+  if rec.who and not rec.who.zone and prev.who then rec.who.zone, rec.who.subzone = prev.who.zone, prev.who.subzone end
   -- a level read of 0 or a missing gear list means the game wasn't ready: keep the last good parts
   if not (rec.who and rec.who.level and rec.who.level > 0) and prev.who then rec.who = prev.who end
   if (not rec.gear or next(rec.gear) == nil) and prev.gear then rec.gear = prev.gear end
@@ -363,7 +390,12 @@ function M:Flush()
 end
 
 function M:OnEnable()
-  self:On("PLAYER_ENTERING_WORLD", function(mod) mod:Soon("login", true) end)
+  -- at login bags, zone and item names may not be loaded yet: one more
+  -- picture 15 seconds later (the next change or step after that)
+  self:On("PLAYER_ENTERING_WORLD", function(mod)
+    mod:Soon("login", true)
+    mod.stale, mod.lastAt = "after login", clock() - M.DELAY + 15
+  end)
   for _, e in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "QUEST_TURNED_IN", "QUEST_ACCEPTED",
     "QUEST_REMOVED", "UPDATE_FACTION", "PLAYER_MONEY", "UNIT_PET", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "UPDATE_MACROS" }) do
     self:On(e, function(mod) mod:Soon(e:lower()) end)

@@ -32,6 +32,21 @@ T.describe("character record", function()
     T.eq(#ns.Errors.list, 0)
   end)
 
+  T.it("reads the bags (bug 2026-12-13: the count helper's second value broke tonumber) and names items from their links", function()
+    local game, ns, M = start()
+    game.bags = { [0] = { [1] = 2589 } }
+    local bags = M.Bags()
+    T.eq(#bags, 1)
+    T.eq(bags[1].id, 2589)
+    T.eq(bags[1].count, 5)
+    T.eq(bags[1].name, "x", "not loaded: the name from the link")
+    -- an item the game hasn't loaded: the name comes from the link
+    game.worn = { [1] = 99999 }
+    local gear = M.Gear()
+    T.eq(gear[1].name, "w")
+    T.eq(#ns.Errors.list, 0)
+  end)
+
   T.it("waits for the end of a fight", function()
     local game, ns, M = start()
     ns.db.char.dossier = nil

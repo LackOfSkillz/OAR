@@ -45,9 +45,13 @@ local function cell(v)
 end
 local function pct(a, b) if a and b and b > 0 then return string.format("%.1f%%", a / b * 100) end return "?" end
 local function num(v) if type(v) == "number" then return (v == math.floor(v)) and tostring(v) or string.format("%.2f", v) end return "" end
-local function questName(id)
+-- the quest data pack first, then the titles the game gave, then Outrider's own quest diary
+local function questName(id, d, diary)
   local q = quests[id]
-  return q and q[1] or ("quest " .. tostring(id)), q and q[2]
+  if q then return q[1], q[2] end
+  local t = d.questNames and (d.questNames[id] or d.questNames[tostring(id)])
+  local seen = diary and diary[id]
+  return t or (seen and seen.name) or ("quest " .. tostring(id)), seen and seen.lvl, true
 end
 -- enchant id from an item link: item:id:enchant:...
 local function enchant(link)
@@ -76,7 +80,10 @@ local function report(key, char, global)
     w()
   end
   w(string.format("Record taken %s (%s), Outrider %s, game %s.", date(d.at), tostring(d.why or "?"), tostring(d.addon or "?"), tostring(d.gameBuild or "?")))
-  if d.failed then w("Parts that could not be read this time (last good values kept): " .. table.concat(d.failed, ", ") .. ".") end
+  if d.failed then
+    w("Parts that could not be read this time (last good values kept): " .. table.concat(d.failed, ", ") .. ".")
+    for part, e in pairs(d.errors or {}) do w("- " .. part .. ": `" .. tostring(e) .. "`") end
+  end
   w()
 
   -- summary
@@ -102,10 +109,11 @@ local function report(key, char, global)
   if s then
     w("## Stats")
     w()
-    head({ "Stat", "Base", "Effective", "Bonus", "Penalty" })
+    -- UnitStat: the total twice (this client), then what gear and buffs add and what debuffs take
+    head({ "Stat", "Total", "From gear and buffs", "Lowered by" })
     for _, n in ipairs({ "Strength", "Agility", "Stamina", "Intellect", "Spirit" }) do
       local t = s.primary and s.primary[n] or {}
-      row({ n, num(t[1]), num(t[2]), num(t[3]), num(t[4]) })
+      row({ n, num(t[2] or t[1]), num(t[3]), num(t[4]) })
     end
     w()
     head({ "Combat", "Value" })
@@ -253,12 +261,20 @@ local function report(key, char, global)
   w(string.format("## Quests completed (%d)", #done))
   w()
   if #done > 0 then
+    local diary = {}
+    for _, e in ipairs((global.questHistory or {})[key] or {}) do
+      if type(e) == "table" and e.id and e.name then diary[e.id] = { name = e.name, lvl = e.lvl } end
+    end
     local list = {}
     for _, id in ipairs(done) do
-      local name, lv = questName(id)
-      list[#list + 1] = { id = id, name = name, level = lv or 0 }
+      local name, lv, forever = questName(id, d, diary)
+      list[#list + 1] = { id = id, name = name .. (forever and " (not in the quest data)" or ""), level = lv or 0 }
     end
-    table.sort(list, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
+    table.sort(list, function(a, b)
+      local la, lb = a.level > 0 and a.level or 999, b.level > 0 and b.level or 999
+      if la ~= lb then return la < lb end
+      return a.id < b.id
+    end)
     head({ "Level", "Quest", "ID" })
     for _, q in ipairs(list) do row({ q.level > 0 and tostring(q.level) or "?", cell(q.name), tostring(q.id) }) end
   else
