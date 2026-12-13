@@ -26,3 +26,6 @@ art/incoming/
 # companion: cloud token usage per day (machine-specific)
 companion/usage.json
 companion/usage.json.tmp
+
+# character reports (tools/char-report.ps1): personal game data, stays on this PC
+reports/

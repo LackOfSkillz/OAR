@@ -195,6 +195,7 @@ ns.HelpData = {
 
   { icon = "Trade_Engineering", "Settings and troubleshooting", nil, {
     { "Settings page", "Every option in one place. Modules tab in Settings: switch any feature on or off for this character (/ride module <Name> on|off).", page = "settings" },
+    { "Character record", "Every character keeps a full record for analysis: level, XP, money, stats, talents, worn gear, bags, quests in the log and every quest completed, reputation, professions, spells, action bars, macros and the pet. Saved a few seconds after login and a minute after anything changes, never in combat. /ride record saves it now; it reaches the saved file at the next /reload or logout.", cmd = "record" },
     { "Characters", "/ride chars lists your characters; /ride copy <Name-Realm> copies another character's settings; /ride export and /ride import move them as text.", page = "characters", cmd = "chars" },
     { "Something wrong?", "/ride errors shows Outrider's recent errors; /ride status shows modules, saved settings and errors; /ride version shows the build.", cmd = "errors" },
     { "Fix problems", "Settings, Fix problems: checks why something isn't working (a quest the plan needs first, an old route, a macro written for an old spell rank, game functions this client doesn't have, a role your class can't play, a missing data pack, a module that's off), each with what you can do yourself. Copy the list leaves out your name, realm and gold.", page = "troubleshoot" },

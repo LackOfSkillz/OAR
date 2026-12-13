@@ -374,6 +374,12 @@ function M.new(opts)
   base.C_QuestLog = {
     IsQuestFlaggedCompleted = function(id) return game.questsDone and game.questsDone[id] or false end,
     IsOnQuest = function(id) return game.questsActive and game.questsActive[id] or false end,
+    -- every quest handed in (game.questsDone = { [id] = true }), as an array of IDs
+    GetAllCompletedQuestIDs = function()
+      local out = {}
+      for id, done in pairs(game.questsDone or {}) do if done then out[#out + 1] = id end end
+      return out
+    end,
     -- quest log: game.questLog = { {title, questID, level, isHeader, complete} }
     GetNumQuestLogEntries = function() return #(game.questLog or {}) end,
     GetInfo = function(i) return game.questLog and game.questLog[i] end,

@@ -2,6 +2,7 @@
 
 ## 0.7.0 (2026-12-06)
 
+- **Character record:** every character saves a full record (level, XP, money, stats, talents, worn gear with enchants, bags, quest log with objectives, every completed quest, reputation, professions, action bars, macros, pet, buffs), refreshed after changes and never in combat; `tools/char-report.ps1` turns it into one Markdown file per character. /ride record saves it now.
 - **Rogue Strike key:** on the stealth bar, one press per step: the nearest enemy, Pick Pocket, then the opener, growing with you (Backstab, Ambush at 18 with a dagger; Sinister Strike, Garrote at 14, Cheap Shot at 26 without). Shift opens without Pick Pocket, Ctrl Cheap Shot or Garrote, Alt Sap; Cold Blood or Premeditation first once learned.
 - **Info bar:** your level is now a bar (purple XP, blue rested, green quests ready) with "Level 35 in 25 min" from the XP of the last 10 minutes, an infinity sign when none came in. A dotted grip on the left end moves the bar anywhere (right-click it to put it back at the top). The bar is darker with a gold edge and thin lines between its parts.
 - **Pet XP bar:** the pet panel shows a bar with the percent to the next level, and the time to that level from the pet XP of the last 10 minutes ("Level 25 in about 13 min"). With no pet XP in 10 minutes (in town, say) it shows an infinity sign; a pet at your level says it waits for you.
