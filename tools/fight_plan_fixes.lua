@@ -734,6 +734,31 @@ local function rogueSneak(list)
   return out
 end
 
+-- 11. Mage Strike key: Frost Nova on a modifier (Gary, 2026-12-14, the review
+-- of Crashdown's keys): it fired first on every press off cooldown, and the
+-- Fire Blast or Arcane Explosion of the next press broke the freeze. Now the
+-- plain press hits (Fire Blast, then the filler) and the held modifier
+-- freezes them so you can step back and cast.
+local function mageStrike(list)
+  for _, b in ipairs(list) do
+    local at
+    for i, sl in ipairs(b.slots) do if sl.line == "/cast Frost Nova" then at = i end end
+    if at then
+      local mod = freeMod(b.slots, { "ctrl", "shift", "alt" })
+      local sl = table.remove(b.slots, at)
+      if mod then
+        local label = mod:sub(1, 1):upper() .. mod:sub(2)
+        sl.line = "/cast [mod:" .. mod .. "] Frost Nova"
+        sl.kind = "reactive"
+        sl.why = label .. ": Frost Nova, freezes them when they reach you (then step back)"
+        local first = 1
+        for i, x in ipairs(b.slots) do if (x.line or ""):find("^/targetenemy") then first = i + 1 end end
+        table.insert(b.slots, first, sl)
+      end
+    end
+  end
+end
+
 return function(catalog)
   local n = 0
   for cls, c in pairs(catalog) do
@@ -748,6 +773,7 @@ return function(catalog)
             if cls == "WARRIOR" and key == "melee" then warrior(specName, r) end
             if cls == "WARRIOR" and key == "ranged" then warriorPull(r) end
             if cls == "MAGE" and key == "ranged" and modeName == "pve" then mage(specName, r) end
+            if cls == "MAGE" and key == "melee" then mageStrike(r) end
             if cls == "ROGUE" and key == "utility" then r = rogueSneak(r) end
             if cls == "HUNTER" and modeName == "pve" then
               if key == "ranged" and specName == "bm" then r = hunterFight() end

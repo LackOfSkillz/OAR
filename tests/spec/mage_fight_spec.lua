@@ -103,4 +103,23 @@ T.describe("mage fight key", function()
     T.ok(#f <= 255)
     T.eq(#ns.Errors.list, 0)
   end)
+
+  -- Gary, 2026-12-14 (the review of Crashdown's keys)
+  T.it("level 14 arcane (Crashdown): Strike freezes only on Ctrl, Fight never swings, the wand Pull keeps shooting", function()
+    local game, ns, F = mage(14, { "Fireball", "Frost Armor", "Arcane Intellect", "Frostbolt", "Fire Blast", "Arcane Missiles",
+      "Polymorph", "Frost Nova", "Arcane Explosion", "Shoot" }, trees(5, 0, 0))
+    local s = F:Body("melee")
+    T.contains(s, "/cast [mod:ctrl] Frost Nova", s)
+    T.ok(not s:find("\n/cast Frost Nova", 1, true), "no plain Frost Nova: " .. s)
+    T.ok(before(s, "Frost Nova", "/cast Fire Blast") and before(s, "/cast Fire Blast", "/cast Arcane Explosion"), s)
+    T.ok(not s:find("/startattack", 1, true), "a mage doesn't swing: " .. s)
+    local f = F:Body("ranged")
+    T.ok(not f:find("/startattack", 1, true), "a mage doesn't swing: " .. f)
+    game.items = { [101] = { name = "Greater Magic Wand", equipLoc = "INVTYPE_RANGEDRIGHT", itemSubType = "Wands" } }
+    game.worn = { [18] = 101 }
+    local p = F:Body("pull")
+    T.contains(p, "/cast !Shoot", p)
+    T.ok(not p:find("/startattack", 1, true), p)
+    T.eq(#ns.Errors.list, 0)
+  end)
 end)

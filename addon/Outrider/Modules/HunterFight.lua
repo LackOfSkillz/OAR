@@ -115,6 +115,8 @@ M.PULL = {
   MAGE = { "Frostbolt", "Fireball" },
   WARLOCK = { "Immolate", "Shadow Bolt" },
 }
+-- casters that fight from range with spells and a wand: no auto attack line
+M.NO_SWING = { MAGE = true, PRIEST = true, WARLOCK = true }
 local function knows(name) return ns.Spellbook and ns.Spellbook:Known(name) ~= nil end
 -- the ranged weapon's own shot, by the item's subclass
 M.SHOTS = { Bows = "Shoot Bow", Guns = "Shoot Gun", Crossbows = "Shoot Crossbow", Thrown = "Throw", Wands = "Shoot" }
@@ -133,7 +135,10 @@ function M:PullLines()
   add(1, "/targetenemy [noharm][dead]", "picks the nearest enemy when you have none")
   local shot = M.WeaponShot()
   if shot then
-    add(2, "/cast " .. shot, "pulls with your ranged weapon")
+    -- a wand's Shoot repeats like Auto Shot: "!" keeps a second press from
+    -- turning it off (Gary, 2026-12-14, the review of Crashdown's keys)
+    if shot == "Shoot" then add(2, "/cast !Shoot", "pulls with your wand (a second press keeps it shooting)")
+    else add(2, "/cast " .. shot, "pulls with your ranged weapon") end
     return L
   end
   for _, sp in ipairs(M.PULL[ns.PlayerClass()] or {}) do
@@ -190,7 +195,8 @@ M.CASTER = CASTER -- Modules/ClassFight.lua adds the other classes
 function CASTER.MAGE(kind, add)
   add(1, "/targetenemy [noharm][dead]", "picks the nearest enemy when you have none")
   if kind == "melee" then
-    if known("Frost Nova") then add(2, "/cast Frost Nova", "freezes it in place when it reaches you") end
+    -- Ctrl: the freeze would break on the next press's Fire Blast or Arcane Explosion
+    if known("Frost Nova") then add(2, "/cast [mod:ctrl] Frost Nova", "Ctrl: Frost Nova, freezes them when they reach you (then step back)") end
     if known("Fire Blast") then add(3, "/cast Fire Blast", "whenever it is off cooldown") end
     if known("Arcane Explosion") then add(4, "/cast Arcane Explosion", "close-range filler") end
     return
@@ -354,8 +360,11 @@ function M:Body(kind)
     if l.text:find("^/startattack") then swings = true end
     if l.text:find("Auto Shot", 1, true) or l.text:find("Shoot", 1, true) or l.text:find("Throw", 1, true) then shoots = true end
   end
-  -- (warriors' and rogues' strikes start it themselves; hunters shoot)
-  if fighting and not shoots and not swings and M.PULL[ns.PlayerClass()] then
+  -- (warriors' and rogues' strikes start it themselves; hunters shoot).
+  -- Not for the cloth casters (Gary, 2026-12-14, the review of Crashdown's
+  -- keys): a mage, priest or warlock swinging a staff gains nothing, and the
+  -- swing stops a running wand.
+  if fighting and not shoots and not swings and M.PULL[ns.PlayerClass()] and not M.NO_SWING[ns.PlayerClass()] then
     table.insert(lines, at + 1, { keep = 1, text = "/startattack", why = "starts your auto attack, so you swing when it reaches you" })
   end
   local dropped = {}
