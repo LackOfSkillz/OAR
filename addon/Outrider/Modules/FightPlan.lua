@@ -6,7 +6,8 @@
 -- The fight keys HunterFight writes now come from Data/FightPlans.lua (built
 -- from docs/fight_macro_catalog_draft.lua; research in
 -- docs/FIGHT_MACRO_RESEARCH_2026-11-18.md). For this character:
---   * spec   = the talent tree with the most points (under 10 points: levelling)
+--   * spec   = the talent tree with the most points (under 10 points: levelling;
+--              a mage follows his leading tree from the first point)
 --   * mode   = PvE, or PvP in a battleground/arena or when chosen in settings
 --   * level  = the newest bracket whose spells this character actually knows
 --     (a spell not trained yet falls back to the bracket before)
@@ -65,21 +66,34 @@ function M.Planned(plan)
   return "levelling"
 end
 
+-- classes whose keys follow the leading talent tree from the first point
+M.LEAD_EARLY = { MAGE = true }
+
 function M:Spec()
   local plan = M.Plan()
   if not plan then return "levelling" end
   local T = ns.Talents and ns.Talents.Read and ns.Talents:Read()
   if not (T and T.tabs) then return M.Planned(plan) end
-  local best, bestN, total = nil, -1, 0
+  local best, bestN, total, tie = nil, -1, 0, false
   for i, tab in ipairs(T.tabs) do
     -- Secret/unreadable talent points cannot establish a specialization.
     local raw = tab and C.Readable(tab.spent)
     if type(raw) ~= "number" or raw < 0 or raw ~= raw then return "levelling" end
     local n = raw
     total = total + n
-    if n > bestN then best, bestN = i, n end
+    if n > bestN then best, bestN, tie = i, n, false elseif n == bestN then tie = true end
   end
-  if total < 10 or not best then return M.Planned(plan) end
+  if total < 10 or not best then
+    local planned = M.Planned(plan)
+    -- Gary, 2026-12-14 (Crashdown, 8 points in Arcane): a mage under 10
+    -- points plays the tree he is levelling, not the general keys, unless a
+    -- build was picked on the Macros page or two trees are level.
+    if planned == "levelling" and M.LEAD_EARLY[ns.PlayerClass()] and best and bestN > 0 and not tie
+      and plan.trees[best] and plan.specs[plan.trees[best]] then
+      return plan.trees[best]
+    end
+    return planned
+  end
   return plan.trees[best] or "levelling"
 end
 
